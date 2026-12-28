@@ -36,7 +36,8 @@ data class AgentUiState(
     val outcome: Outcome = Outcome.NONE,
 )
 
-enum class Outcome { NONE, DONE, STOPPED, FAILED }
+/** HANDED は、最後の一押しを本人に任せて終わったとき。 */
+enum class Outcome { NONE, DONE, HANDED, STOPPED, FAILED }
 
 /** ループの終わり方。 */
 private data class Ending(val outcome: Outcome, val text: String)
@@ -324,7 +325,10 @@ class AgentLoopManager(
         val toggle = found
         if (toggle == null) {
             log(0, LogKind.INFO, "スイッチを見つけられませんでした: " + screen.elements.joinToString { it.label }.take(300))
-            return ShortcutEnd.Continue(history)
+            // Androidは、守りたいスイッチを自動操作のアプリには見せない。見えないまま当てずっぽうで押さず、本人に任せる
+            return ShortcutEnd.Finished(
+                Ending(Outcome.HANDED, "${page.label}のページを開きました。スイッチはAndroidに守られているので、1回押してください"),
+            )
         }
         if (toggle.checked == wanted) {
             return ShortcutEnd.Finished(Ending(Outcome.DONE, "${page.label}はもう${word}になっています"))
@@ -345,15 +349,26 @@ class AgentLoopManager(
     }
 
     /**
-     * ページの主役のスイッチ。名前が合うものを優先し、なければいちばん上のものにする。
-     * 機内モードのページはほかの通信のスイッチも並ぶので、名前が合うときだけ押す。
+     * ページの主役のスイッチ。名前は、スイッチ自身か、それを囲む行から取る。
+     * 名前が合わないときは、「オン」「使用中」とだけ書かれた一番上の帯か、1つしかない無名のものに限る。
+     * 主役がAndroidに隠されていて、別のスイッチだけが見えていることがあるため。
      */
     private fun mainSwitch(screen: ScreenSnapshot, page: SettingsPage): UiElement? {
         val switches = screen.elements.filter { it.checked != null }.sortedBy { it.top }
-        return switches.firstOrNull { s ->
-            val label = (s.text + " " + s.description).lowercase()
-            page.words.any { it in label }
-        } ?: switches.firstOrNull()?.takeIf { page != SettingsPage.AIRPLANE }
+        val names = switches.associateWith { switchName(it, screen) }
+        return switches.firstOrNull { s -> page.words.any { it in names.getValue(s) } }
+            ?: switches.firstOrNull()?.takeIf {
+                page != SettingsPage.AIRPLANE &&
+                    (names.getValue(it) in ON_OFF_LABELS || (names.getValue(it).isEmpty() && switches.size == 1))
+            }
+    }
+
+    private fun switchName(switch: UiElement, screen: ScreenSnapshot): String {
+        val row = screen.elements.filter {
+            it !== switch && it.text.ifBlank { it.description }.isNotBlank() && it.left <= switch.left && it.right >= switch.right &&
+                it.top <= switch.top && it.bottom >= switch.bottom
+        }.minByOrNull { (it.right - it.left).toLong() * (it.bottom - it.top) }
+        return listOf(switch.text, switch.description, row?.text.orEmpty(), row?.description.orEmpty()).joinToString(" ").trim().lowercase()
     }
 
     /** 計画は助けになる情報でしかないので、失敗しても計画なしで進む。 */
@@ -435,5 +450,6 @@ class AgentLoopManager(
         private const val SETTLE_ATTEMPTS = 6
         private const val SETTLE_INTERVAL_MS = 250L
         private const val SWITCH_CHECKS = 6
+        private val ON_OFF_LABELS = setOf("オン", "オフ", "使用中", "使用しない", "使用していません", "on", "off")
     }
 }

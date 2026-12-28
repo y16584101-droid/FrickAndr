@@ -321,25 +321,42 @@ class AgentOnDeviceTest {
         Thread.sleep(1_500)
     }
 
-    /** Wi-Fiのスイッチは、モデルがなくても設定ページを開いて切り替え、もう一度頼めば戻る。 */
+    /**
+     * 本物の設定ページで、「しました」と言うのは本当に変わったときだけであること。
+     * Androidがスイッチを隠しているページでは、何も押さずに本人へ任せること。
+     */
     @Test
-    fun flipsRealWifiSwitchWithoutModel() {
+    fun flipsRealSwitchesOrHandsThemOver() {
         use(HybridLlmRouter(context) { app.isInForeground })
         openApp()
-        val before = shell("settings get global wifi_on").trim()
-        val first = if (before == "0") "オン" else "オフ"
-        val second = if (before == "0") "オフ" else "オン"
-        app.chat.send("Wi-Fiを${first}にして")
-        val run = chatSettled().last()
-        Log.i(TAG, "Wi-Fi: $run")
-        app.loopManager.state.value.logs.forEach { Log.i(TAG, "Wi-Fi ${it.kind.label}: ${it.text}") }
-        picture("o_wifi")
-        if ((run as ChatItem.Run).outcome != Outcome.DONE) logTree(automation.rootInActiveWindow, 0)
-        assertEquals(Outcome.DONE, run.outcome)
-        assertTrue(before != shell("settings get global wifi_on").trim())
-        app.chat.send("Wi-Fiを${second}にして")
-        assertEquals(Outcome.DONE, (chatSettled().last() as ChatItem.Run).outcome)
-        assertEquals(before, shell("settings get global wifi_on").trim())
+        val outcomes = listOf(
+            Triple("Wi-Fi", "wifi_on", "global"),
+            Triple("Bluetooth", "bluetooth_on", "global"),
+            Triple("位置情報", "location_mode", "secure"),
+        ).map { (name, key, table) ->
+            fun value() = shell("settings get $table $key").trim()
+            val before = value()
+            val word = if (before == "0") "オン" else "オフ"
+            app.chat.send("${name}を${word}にして")
+            val run = chatSettled().last() as ChatItem.Run
+            Thread.sleep(1_500)
+            val after = value()
+            Log.i(TAG, "$name: $before -> $after $run")
+            app.loopManager.state.value.logs.forEach { Log.i(TAG, "$name ${it.kind.label}: ${it.text}") }
+            picture("o_switch_$key")
+            when (run.outcome) {
+                Outcome.DONE -> assertTrue("${name}が本当に変わった", before != after)
+                Outcome.HANDED -> assertEquals("${name}に触っていない", before, after)
+                else -> {
+                    logTree(automation.rootInActiveWindow, 0)
+                    throw AssertionError("$name: $run")
+                }
+            }
+            run.outcome
+        }
+        openApp()
+        picture("o_wifi_chat")
+        assertTrue("自動で切り替えられるページがある: $outcomes", Outcome.DONE in outcomes)
     }
 
     /** 設定画面の「初期化」で、会話、記録、選んだモデルが最初の状態に戻ること。 */

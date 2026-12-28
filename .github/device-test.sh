@@ -44,9 +44,9 @@ adb shell input keyevent KEYCODE_ASSIST; sleep 12
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell am start -a android.settings.SETTINGS; sleep 3
-adb shell screenrecord --time-limit 14 --bit-rate 12000000 /sdcard/panel.mp4 &
+adb shell screenrecord --time-limit 18 --bit-rate 12000000 /sdcard/panel.mp4 &
 sleep 2
-adb shell input keyevent KEYCODE_ASSIST; sleep 3
+adb shell input keyevent KEYCODE_ASSIST; sleep 5
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell input keyevent KEYCODE_ASSIST; sleep 2
@@ -57,9 +57,9 @@ adb pull /sdcard/panel.mp4 results/ || true
 # 同じ開閉を8倍ゆっくり動かして撮り、キーボードと入力欄がそろって動くかを見る
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
 for scale in window_animation_scale animator_duration_scale; do adb shell settings put global $scale 8; done
-adb shell screenrecord --time-limit 24 --bit-rate 12000000 /sdcard/slow.mp4 &
+adb shell screenrecord --time-limit 34 --bit-rate 12000000 /sdcard/slow.mp4 &
 sleep 2
-adb shell input keyevent KEYCODE_ASSIST; sleep 9
+adb shell input keyevent KEYCODE_ASSIST; sleep 17
 adb shell input keyevent KEYCODE_BACK; sleep 5
 adb shell input keyevent KEYCODE_BACK
 wait $!

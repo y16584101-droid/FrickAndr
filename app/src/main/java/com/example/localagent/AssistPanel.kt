@@ -214,7 +214,11 @@ private fun AssistSheet(
     LaunchedEffect(windowFocused) {
         if (windowFocused) {
             focus.requestFocus()
-            keyboard?.show()
+            // 端末が忙しいと、入力欄の準備より先に頼んでしまい無視されることがある。出ていれば何も起きない
+            repeat(3) {
+                keyboard?.show()
+                delay(200)
+            }
         }
     }
     // 開いてからのやりとりだけを見せる。続きはアプリで見られる

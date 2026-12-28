@@ -106,7 +106,7 @@ class ChatActions(
 private class Idea(val icon: ImageVector, val text: String, val prompt: String = text)
 
 private val ideas = listOf(
-    Idea(Glyph.Wave, "Wi-Fiをオフにして"),
+    Idea(Glyph.Sound, "音量を半分にして"),
     Idea(Glyph.Pen, "お礼のメッセージを考えて", "手伝ってくれた友だちに送る、短いお礼のメッセージを考えて"),
     Idea(Glyph.Lamp, "ライトをつけて"),
     Idea(Glyph.Bag, "Spotifyをインストールして"),
@@ -429,7 +429,11 @@ internal fun RunCard(item: ChatItem.Run, onStop: () -> Unit) {
                     ) { Text(it, style = MaterialTheme.typography.titleMedium) }
                     Text(
                         when {
-                            !item.running -> "${item.steps.size}手で${if (item.outcome == Outcome.DONE) "完了" else "終了"}"
+                            !item.running -> when (item.outcome) {
+                                Outcome.DONE -> "${item.steps.size}手で完了"
+                                Outcome.HANDED -> "あと1回押すだけです"
+                                else -> "${item.steps.size}手で終了"
+                            }
                             item.step == 0 -> "操作中"
                             else -> "操作中 ${item.step}/${AgentLoopManager.MAX_STEPS}"
                         },
@@ -468,7 +472,7 @@ internal fun RunCard(item: ChatItem.Run, onStop: () -> Unit) {
 private fun StepRing(item: ChatItem.Run) {
     val total = AgentLoopManager.MAX_STEPS
     val filled by animateFloatAsState(
-        if (item.outcome == Outcome.DONE) total.toFloat() else item.step.toFloat(),
+        if (item.outcome == Outcome.DONE || item.outcome == Outcome.HANDED) total.toFloat() else item.step.toFloat(),
         settle(),
         label = "ring",
     )
@@ -505,6 +509,7 @@ private fun StepRing(item: ChatItem.Run) {
             when (outcome) {
                 Outcome.NONE -> Drop(Mood.ACTING, 44.dp)
                 Outcome.DONE -> Icon(Glyph.Check, null, Modifier.size(26.dp), tint = on)
+                Outcome.HANDED -> Icon(Glyph.Press, null, Modifier.size(28.dp), tint = on)
                 Outcome.STOPPED -> Icon(Glyph.Stop, null, Modifier.size(24.dp), tint = on)
                 Outcome.FAILED -> Icon(Glyph.Cross, null, Modifier.size(26.dp), tint = on)
             }

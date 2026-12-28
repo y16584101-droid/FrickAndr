@@ -45,11 +45,12 @@ internal class FakeDevice(private val approve: Boolean = true) : AgentDevice {
     val performed = mutableListOf<AgentAction>()
     var finished: String? = null
     var extra: UiElement? = null
+    var hidesSwitch = false
 
     override suspend fun capture(): ScreenSnapshot = if (app == "com.example.localagent") {
         screen(app = app, own = true)
     } else {
-        screen(*listOfNotNull(element("Wi-Fi", 500, 500, checked = wifi), extra).toTypedArray(), app = app)
+        screen(*listOfNotNull(element("Wi-Fi", 500, 500, checked = wifi).takeUnless { hidesSwitch }, extra).toTypedArray(), app = app)
     }
 
     override suspend fun perform(action: AgentAction, target: UiElement?): ActionResult {
@@ -107,6 +108,26 @@ class AgentLoopManagerTest {
         assertFalse(device.wifi)
         assertEquals(Outcome.DONE, end.outcome)
         assertEquals("Wi-Fiをオフにしました", end.status)
+    }
+
+    /** Androidが隠しているスイッチは、ほかの物を押したりせず本人に任せること。 */
+    @Test
+    fun handsOverSwitchThatAndroidHides() = runBlocking {
+        val device = FakeDevice().apply {
+            hidesSwitch = true
+            extra = element("モバイルデータ", 500, 900, checked = true)
+        }
+        val loop = AgentLoopManager(
+            FakeLlm { throw AssertionError("LLMは使わない") },
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            transitionDelayMs = 0,
+        )
+        val shortcut = Shortcut(AgentAction.OpenSettings(SettingsPage.WIFI), false, SettingsPage.WIFI)
+        assertTrue(loop.start("Wi-Fiをオフにして", ModelMode.AUTO, null, device, shortcut))
+        val end = withTimeout(10_000) { loop.state.first { !it.running } }
+        assertEquals(Outcome.HANDED, end.outcome)
+        assertEquals(listOf<AgentAction>(AgentAction.OpenSettings(SettingsPage.WIFI)), device.performed)
+        assertTrue(device.wifi)
     }
 
     @Test

@@ -211,7 +211,8 @@ internal object Glyph {
     val Lamp = stroke("lamp", "M9 18h6M10 21h4M8.5 14.5a5.8 5.8 0 1 1 7 0c-.7.6-.9 1.2-.9 2h-5.2c0-.8-.2-1.4-.9-2z")
     val Pen = stroke("pen", "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3")
     val Bag = stroke("bag", "M12 4v10M8 10.5l4 4 4-4M5 16v2.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V16")
-    val Wave = stroke("wave", "M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.5a3 3 0 0 1 4 0")
+    val Press = stroke("press", "M12 9.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5M12 3.5v2.5M12 18v2.5M3.5 12h2.5M18 12h2.5")
+    val Sound = stroke("sound", "M4.5 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11")
 
     private fun builder(name: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
 
