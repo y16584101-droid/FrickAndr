@@ -42,6 +42,18 @@ adb exec-out screencap -p > results/8_panel_second.png
 wait $!
 adb pull /sdcard/panel.mp4 results/ || true
 
+# 同じ開閉を8倍ゆっくり動かして撮り、キーボードと入力欄がそろって動くかを見る
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+for scale in window_animation_scale animator_duration_scale; do adb shell settings put global $scale 8; done
+adb shell screenrecord --time-limit 24 --bit-rate 12000000 /sdcard/slow.mp4 &
+sleep 2
+adb shell input keyevent KEYCODE_ASSIST; sleep 9
+adb shell input keyevent KEYCODE_BACK; sleep 5
+adb shell input keyevent KEYCODE_BACK
+wait $!
+adb pull /sdcard/slow.mp4 results/ || true
+for scale in window_animation_scale animator_duration_scale; do adb shell settings put global $scale 1; done
+
 adb shell am start -n com.example.localagent/.MainActivity
 sleep 8
 adb exec-out screencap -p > results/9_main.png
