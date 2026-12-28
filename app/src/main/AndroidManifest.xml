@@ -7,6 +7,20 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- 明るさ、自動回転、消灯時間、文字の大きさを直接変えるため（設定画面で本人が許可する） -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- サイレントとおやすみモードの切り替え（設定画面で本人が許可する） -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <!-- アンインストールの確認画面を開く。消すかどうかはシステムの画面で本人が決める -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- 時計アプリにアラームとタイマーを頼む -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <!-- INTERNET 権限は宣言しない。依存ライブラリが足した場合も取り除き、画面の内容が外へ出ないようにする -->
     <uses-permission
         android:name="android.permission.INTERNET"

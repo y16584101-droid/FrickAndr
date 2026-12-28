@@ -27,10 +27,13 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -46,6 +49,9 @@ enum class ModelMode(val label: String) {
 
 /** 推論の種類。経路はこれとモードで決まる。 */
 enum class TaskKind {
+    /** 会話の返事。書けたところから順に見せる。 */
+    CHAT,
+
     /** 実行前の短い計画。自分のアプリが前にあるうちに行う。 */
     PLAN,
 
@@ -64,6 +70,8 @@ class LlmRequest(
     val maxOutputTokens: Int,
     /** 使うモデルの文脈長に合わせた予算（トークン数）を受け取り、本文を作る。 */
     val buildPrompt: (budget: Int) -> String,
+    /** 会話のとき、ここまでに書けた全文を受け取る。false を返すと、そこで生成を打ち切る。 */
+    val onPartial: ((text: String) -> Boolean)? = null,
 )
 
 data class LlmReply(val text: String, val engine: String, val elapsedMs: Long)
@@ -80,6 +88,9 @@ interface LlmGateway {
 
     suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply
 
+    /** ほかのアプリが前に出ていても使えるモデル（LiteRT-LM）が端末にあるか。 */
+    suspend fun worksInBackground(): Boolean
+
     /** 読み込んだモデルと、変換の途中結果を捨てる。次の実行で読み込み直す。 */
     suspend fun release()
 }
@@ -87,7 +98,7 @@ interface LlmGateway {
 /**
  * AICore（Gemini Nano）と LiteRT-LM（Hexagon NPU）を使い分ける2段階ルーター。
  *
- * | モード        | PLAN / LIGHT       | HEAVY              |
+ * | モード        | PLAN / LIGHT       | HEAVY / CHAT       |
  * |---------------|--------------------|--------------------|
  * | AUTO          | AICore → LiteRT-LM | LiteRT-LM → AICore |
  * | AICORE        | AICore → LiteRT-LM | AICore → LiteRT-LM |
@@ -160,6 +171,8 @@ class HybridLlmRouter(
         )
     }
 
+    override suspend fun worksInBackground(): Boolean = liteRt.hasModel()
+
     override suspend fun release() {
         aicoreBlockedInBackground = false
         liteRt.release()
@@ -171,7 +184,7 @@ class HybridLlmRouter(
             ModelMode.LITERT_NPU -> listOf(Route.LITERT, Route.AICORE)
             ModelMode.AUTO -> when (request.kind) {
                 TaskKind.PLAN, TaskKind.LIGHT -> listOf(Route.AICORE, Route.LITERT)
-                TaskKind.HEAVY -> listOf(Route.LITERT, Route.AICORE)
+                TaskKind.HEAVY, TaskKind.CHAT -> listOf(Route.LITERT, Route.AICORE)
             }
         }
         val skipAicore = aicoreBlockedInBackground && !isAppInForeground()
@@ -179,7 +192,7 @@ class HybridLlmRouter(
     }
 
     private suspend fun generateWithAicore(request: LlmRequest, log: (String) -> Unit): LlmReply = try {
-        aicore.generate(request)
+        aicore.generate(request, log)
     } catch (e: AicoreEngine.BackgroundBlockedException) {
         aicoreBlockedInBackground = true
         log("AICoreは、ほかのアプリが前に出ている間は使えません。ここからはLiteRT-LMで進めます")
@@ -197,6 +210,8 @@ private class AicoreEngine {
     /** 電池の割り当てを使い切ったとき、この時刻（elapsedRealtime）までは呼ばない。 */
     private var pausedUntil = 0L
 
+    private var ready = false
+
     suspend fun ensureReady(log: (String) -> Unit) {
         val status = guard { model.checkStatus() }
         when (status) {
@@ -205,6 +220,7 @@ private class AicoreEngine {
             else -> throw LlmUnavailableException("この端末の状態ではGemini Nanoを使えません")
         }
         guard { model.warmup() }
+        ready = true
     }
 
     private suspend fun download(log: (String) -> Unit) {
@@ -223,9 +239,11 @@ private class AicoreEngine {
         failure?.let { throw LlmUnavailableException("ダウンロードに失敗しました（コード ${it.errorCode}）") }
     }
 
-    suspend fun generate(request: LlmRequest): LlmReply {
+    suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
         val waitMs = pausedUntil - SystemClock.elapsedRealtime()
         if (waitMs > 0) throw LlmUnavailableException("電池の割り当て待ち（あと約${waitMs / 60_000 + 1}分）")
+
+        if (!ready) ensureReady(log)
 
         val limit = guard { model.getTokenLimit() }
         val budget = limit - request.maxOutputTokens - TokenEstimator.estimate(request.system) - SAFETY_MARGIN
@@ -235,15 +253,25 @@ private class AicoreEngine {
         var backoffMs = 1_000L
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
-                val response = model.generateContent(
-                    generateContentRequest(TextPart(prompt)) {
-                        temperature = 0.2f
-                        topK = 10
-                        candidateCount = 1
-                        maxOutputTokens = request.maxOutputTokens
-                    },
-                )
-                val text = response.candidates.firstOrNull()?.text.orEmpty()
+                val chat = request.kind == TaskKind.CHAT
+                val content = generateContentRequest(TextPart(prompt)) {
+                    temperature = if (chat) 0.7f else 0.2f
+                    topK = if (chat) 40 else 10
+                    candidateCount = 1
+                    maxOutputTokens = request.maxOutputTokens
+                }
+                val onPartial = request.onPartial
+                val text = if (onPartial == null) {
+                    model.generateContent(content).candidates.firstOrNull()?.text.orEmpty()
+                } else {
+                    // 届くのは書き足された分だけなので、つないで全文にする
+                    val written = StringBuilder()
+                    model.generateContentStream(content).takeWhile { chunk ->
+                        written.append(chunk.candidates.firstOrNull()?.text.orEmpty())
+                        onPartial(written.toString())
+                    }.collect()
+                    written.toString()
+                }
                 if (text.isBlank()) throw LlmUnavailableException("返答が空でした")
                 return LlmReply(text, "AICore", SystemClock.elapsedRealtime() - started)
             } catch (e: GenAiException) {
@@ -356,6 +384,8 @@ private class LiteRtLmEngine(private val context: Context) {
     suspend fun ensureLoaded(modelPath: String?, log: (String) -> Unit): Loaded = mutex.withLock {
         loadLocked(modelPath, log)
     }
+
+    suspend fun hasModel(): Boolean = withContext(Dispatchers.IO) { ModelCatalog.find(context).isNotEmpty() }
 
     private suspend fun loadLocked(modelPath: String?, log: (String) -> Unit): Loaded {
         loaded?.let { if (requestedPath == modelPath) return it }
@@ -480,14 +510,18 @@ private class LiteRtLmEngine(private val context: Context) {
                     ConversationConfig(
                         systemInstruction = Contents.of(request.system),
                         // NPUはサンプラーの指定を受け付けないため、モデルの既定値を使う
-                        samplerConfig = if (current.isNpu) null else SamplerConfig(topK = 10, topP = 0.9, temperature = 0.2),
+                        samplerConfig = when {
+                            current.isNpu -> null
+                            request.kind == TaskKind.CHAT -> SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7)
+                            else -> SamplerConfig(topK = 10, topP = 0.9, temperature = 0.2)
+                        },
                         maxOutputToken = request.maxOutputTokens,
                     ),
                 )
-                runConversation(conversation, prompt)
+                runConversation(conversation, prompt, request.onPartial)
             }
         } catch (e: TimeoutCancellationException) {
-            throw LlmUnavailableException("${INFERENCE_TIMEOUT_MS / 1000}秒以内に返答がありませんでした")
+            throw LlmUnavailableException("${(if (request.onPartial == null) INFERENCE_TIMEOUT_MS else CHAT_TIMEOUT_MS) / 1000}秒以内に返答がありませんでした")
         } catch (e: CancellationException) {
             throw e
         } catch (e: LlmUnavailableException) {
@@ -499,20 +533,30 @@ private class LiteRtLmEngine(private val context: Context) {
         LlmReply(text, "LiteRT-LM ${current.backendName}", SystemClock.elapsedRealtime() - started)
     }
 
-    /** JSONが1つそろった時点で生成を打ち切る。停止ボタンで取り消されたときもネイティブ側を止めてから閉じる。 */
-    private suspend fun runConversation(conversation: Conversation, prompt: String): String {
+    /** JSONが1つそろった時点（会話なら [onPartial] が false を返した時点）で生成を打ち切る。停止ボタンで取り消されたときもネイティブ側を止めてから閉じる。 */
+    private suspend fun runConversation(
+        conversation: Conversation,
+        prompt: String,
+        onPartial: ((String) -> Boolean)?,
+    ): String {
         val output = StringBuffer()
         val enough = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
         var submitted = false
         try {
-            withTimeout(INFERENCE_TIMEOUT_MS) {
+            withTimeout(if (onPartial == null) INFERENCE_TIMEOUT_MS else CHAT_TIMEOUT_MS) {
                 conversation.sendMessageStream(
                     prompt,
                     object : MessageCallback {
                         override fun onMessage(message: Message) {
                             output.append(message.toString())
-                            if (ActionParser.firstJsonObject(output.toString()) != null) enough.complete(Unit)
+                            val text = output.toString()
+                            val stop = if (onPartial == null) {
+                                ActionParser.firstJsonObject(text) != null
+                            } else {
+                                !enough.isCompleted && !onPartial(text)
+                            }
+                            if (stop) enough.complete(Unit)
                         }
 
                         override fun onDone() {
@@ -550,6 +594,7 @@ private class LiteRtLmEngine(private val context: Context) {
         const val MIN_BUDGET = 200
         const val MAX_BUDGET = 2_400
         const val INFERENCE_TIMEOUT_MS = 90_000L
+        const val CHAT_TIMEOUT_MS = 240_000L
         const val CANCEL_WAIT_MS = 5_000L
     }
 }

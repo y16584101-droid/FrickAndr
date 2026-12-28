@@ -40,6 +40,7 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
 
     private lateinit var overlay: AgentOverlay
     private lateinit var assistPanel: AssistPanel
+    private val phone: PhoneControl get() = (application as AgentApplication).phone
     private val loop: AgentLoopManager get() = (application as AgentApplication).loopManager
 
     override fun onServiceConnected() {
@@ -190,29 +191,46 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
     // region 操作の実行
 
     override suspend fun perform(action: AgentAction, target: UiElement?): ActionResult = when (action) {
-        is AgentAction.Tap -> tap(action, target)
+        is AgentAction.Tap -> press(action.x, action.y, TAP_MS, target)
+        is AgentAction.LongPress -> press(action.x, action.y, LONG_PRESS_MS, target)
         is AgentAction.InputText -> inputText(action, target)
-        AgentAction.ScrollDown -> scrollDown()
+        AgentAction.Enter -> enter()
+        AgentAction.ScrollDown -> scroll(down = true)
+        AgentAction.ScrollUp -> scroll(down = false)
         AgentAction.Back -> global(GLOBAL_ACTION_BACK, "戻りました")
         AgentAction.Home -> global(GLOBAL_ACTION_HOME, "ホームを開きました")
-        is AgentAction.LaunchApp -> launchApp(action.packageName)
+        is AgentAction.LaunchApp, is AgentAction.OpenSettings, is AgentAction.SearchStore, is AgentAction.Uninstall ->
+            phone.open(action).let { ActionResult(it.success, it.message) }
+
+        is AgentAction.Change -> phone.change(action.key, action.value).let { ActionResult(it.success, it.message) }
         is AgentAction.Done -> ActionResult(true, action.reason)
     }
 
     private fun global(id: Int, message: String): ActionResult =
         if (performGlobalAction(id)) ActionResult(true, message) else ActionResult(false, "システム操作に失敗しました")
 
-    private suspend fun tap(action: AgentAction.Tap, target: UiElement?): ActionResult {
-        val path = Path().apply { moveTo(action.x.toFloat(), action.y.toFloat()) }
-        if (gesture(path, TAP_MS, Rect(action.x, action.y, action.x + 1, action.y + 1))) {
-            return ActionResult(true, "(${action.x}, ${action.y}) をタップしました")
-        }
-        // ジェスチャーがシステムに取り消されたら、部品を直接クリックする
-        val clicked = target?.let { findNode(it) }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-        return if (clicked) {
+    private suspend fun press(x: Int, y: Int, durationMs: Long, target: UiElement?): ActionResult {
+        val long = durationMs >= LONG_PRESS_MS
+        val verb = if (long) "長押し" else "タップ"
+        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        if (gesture(path, durationMs, Rect(x, y, x + 1, y + 1))) return ActionResult(true, "($x, $y) を${verb}しました")
+        // ジェスチャーがシステムに取り消されたら、部品を直接押す
+        val direct = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+        return if (target?.let { findNode(it) }?.performAction(direct) == true) {
             ActionResult(true, "「${target.label}」を直接押しました")
         } else {
-            ActionResult(false, "(${action.x}, ${action.y}) をタップできませんでした")
+            ActionResult(false, "($x, $y) を${verb}できませんでした")
+        }
+    }
+
+    /** キーボードの決定キーと同じ働き。直前に入力した欄に送る。 */
+    private fun enter(): ActionResult {
+        val field = currentRoot()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return ActionResult(false, "入力中の欄がありません")
+        return if (field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+            ActionResult(true, "決定キーを押しました")
+        } else {
+            ActionResult(false, "決定キーを押せませんでした")
         }
     }
 
@@ -221,7 +239,7 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
         if (setText(field, action.text)) return ActionResult(true, "「${action.text}」を入力しました")
 
         // 触れるまで入力を受け付けない欄があるため、タップしてからもう一度試す
-        tap(AgentAction.Tap(action.x, action.y), target)
+        press(action.x, action.y, TAP_MS, target)
         delay(FOCUS_WAIT_MS)
         val focused = currentRoot()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null && focused.isEditable && !focused.isPassword && setText(focused, action.text)) {
@@ -239,36 +257,26 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
     }
 
-    private suspend fun scrollDown(): ActionResult {
+    private suspend fun scroll(down: Boolean): ActionResult {
         val root = currentRoot() ?: return ActionResult(false, "画面を読み取れません")
+        val word = if (down) "下" else "上"
         val list = findAll(root) { it.isScrollable && it.isVisibleToUser }
             .maxByOrNull { node -> Rect().also(node::getBoundsInScreen).let { it.width().toLong() * it.height() } }
-        if (list?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true) {
-            return ActionResult(true, "下へスクロールしました")
-        }
+        val direct = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        if (list?.performAction(direct) == true) return ActionResult(true, "${word}へスクロールしました")
+
         val screen = screenBounds()
         val x = screen.exactCenterX()
+        val low = screen.height() * 0.72f
+        val high = screen.height() * 0.30f
         val path = Path().apply {
-            moveTo(x, screen.height() * 0.72f)
-            lineTo(x, screen.height() * 0.30f)
+            moveTo(x, if (down) low else high)
+            lineTo(x, if (down) high else low)
         }
-        val touched = Rect(x.toInt() - 1, (screen.height() * 0.30f).toInt(), x.toInt() + 1, (screen.height() * 0.72f).toInt())
-        return if (gesture(path, SWIPE_MS, touched)) {
-            ActionResult(true, "指の動きで下へスクロールしました")
+        return if (gesture(path, SWIPE_MS, Rect(x.toInt() - 1, high.toInt(), x.toInt() + 1, low.toInt()))) {
+            ActionResult(true, "指の動きで${word}へスクロールしました")
         } else {
             ActionResult(false, "スクロールできませんでした")
-        }
-    }
-
-    private fun launchApp(packageName: String): ActionResult {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-            ?: return ActionResult(false, "$packageName を起動できません")
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        return try {
-            startActivity(intent)
-            ActionResult(true, "$packageName を開きました")
-        } catch (e: RuntimeException) {
-            ActionResult(false, "$packageName を起動できません: ${e.message}")
         }
     }
 
@@ -331,13 +339,7 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
         return found
     }
 
-    override suspend fun launchableApps(): List<AppEntry> = withContext(Dispatchers.IO) {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        packageManager.queryIntentActivities(intent, 0)
-            .map { AppEntry(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
-            .filter { it.packageName != packageName }
-            .distinctBy { it.packageName }
-    }
+    override suspend fun launchableApps(): List<AppEntry> = phone.apps()
 
     // endregion
 
@@ -359,6 +361,7 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
         private const val MAX_ELEMENTS = 120
         private const val MAX_TEXT = 60
         private const val TAP_MS = 60L
+        private const val LONG_PRESS_MS = 700L
         private const val SWIPE_MS = 350L
         private const val FOCUS_WAIT_MS = 500L
         private const val OVERLAY_SETTLE_MS = 80L
@@ -490,11 +493,11 @@ private class AgentOverlay(
             maxWidth = dp(200)
             setPadding(dp(4), 0, dp(10), 0)
         }
-        allowButton = pillButton("押す", Color.parseColor("#2E7D5B")).apply {
+        allowButton = pillButton("押す", Color.parseColor("#1F8A6B")).apply {
             visibility = View.GONE
             setOnClickListener { pendingConfirmation?.complete(true) }
         }
-        stopButton = pillButton("停止", Color.parseColor("#C62828")).apply {
+        stopButton = pillButton("停止", Color.parseColor("#E5533D")).apply {
             setOnClickListener {
                 val confirmation = pendingConfirmation
                 if (confirmation != null) confirmation.complete(false) else onStop()
@@ -505,9 +508,9 @@ private class AgentOverlay(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(8), dp(8), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F01B1F1E"))
+                setColor(Color.parseColor("#F20E1B1F"))
                 cornerRadius = dp(28).toFloat()
-                setStroke(dp(1), Color.parseColor("#557FE0C3"))
+                setStroke(dp(1), Color.parseColor("#337FE0C3"))
             }
             addView(label)
             addView(allowButton, buttonLayout())

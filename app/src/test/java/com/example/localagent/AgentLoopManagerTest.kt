@@ -12,18 +12,26 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeLlm(private val replies: suspend (step: Int) -> String) : LlmGateway {
+internal class FakeLlm(private val replies: suspend (step: Int) -> String) : LlmGateway {
     val prompts = mutableListOf<String>()
     private var calls = 0
     var released = 0
 
     override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "テスト用"
     override fun beginRun() = Unit
+    override suspend fun worksInBackground() = true
     override suspend fun release() {
         released++
     }
     override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
         val prompt = request.buildPrompt(900)
+        if (request.kind == TaskKind.CHAT) {
+            prompts += prompt
+            val whole = replies(++calls)
+            // 本物と同じように、書けたところから順に渡す
+            for (end in 1..whole.length) if (!request.onPartial!!(whole.take(end))) return LlmReply(whole.take(end), "test", 1)
+            return LlmReply(whole, "test", 1)
+        }
         if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "test", 1)
         prompts += prompt
         return LlmReply(replies(++calls), "test", 1)
@@ -31,7 +39,7 @@ private class FakeLlm(private val replies: suspend (step: Int) -> String) : LlmG
 }
 
 /** 設定アプリのWi-Fiスイッチを持つ、小さな偽の端末。 */
-private class FakeDevice(private val approve: Boolean = true) : AgentDevice {
+internal class FakeDevice(private val approve: Boolean = true) : AgentDevice {
     var app = "com.example.localagent"
     var wifi = true
     val performed = mutableListOf<AgentAction>()
@@ -48,6 +56,7 @@ private class FakeDevice(private val approve: Boolean = true) : AgentDevice {
         performed += action
         when (action) {
             is AgentAction.LaunchApp -> app = action.packageName
+            is AgentAction.OpenSettings -> app = "com.android.settings"
             is AgentAction.Tap -> if (target?.text == "Wi-Fi") wifi = !wifi
             else -> Unit
         }
@@ -82,6 +91,22 @@ class AgentLoopManagerTest {
         assertEquals(3, state.step)
         assertTrue(device.finished!!, "オフにしました" in device.finished!!)
         assertTrue("前の操作の結果が伝わる", "screen changed" in llm.prompts.last())
+    }
+
+    @Test
+    fun flipsSettingsSwitchWithoutAnyModel() = runBlocking {
+        val device = FakeDevice()
+        val loop = AgentLoopManager(
+            FakeLlm { throw AssertionError("LLMは使わない") },
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            transitionDelayMs = 0,
+        )
+        val shortcut = Shortcut(AgentAction.OpenSettings(SettingsPage.WIFI), false, SettingsPage.WIFI)
+        assertTrue(loop.start("Wi-Fiをオフにして", ModelMode.AUTO, null, device, shortcut))
+        val end = withTimeout(10_000) { loop.state.first { !it.running } }
+        assertFalse(device.wifi)
+        assertEquals(Outcome.DONE, end.outcome)
+        assertEquals("Wi-Fiをオフにしました", end.status)
     }
 
     @Test

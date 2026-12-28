@@ -18,14 +18,28 @@ enum class LogKind(val label: String) {
     ERROR("エラー"),
 }
 
-data class LogEntry(val id: Long, val timeMillis: Long, val step: Int, val kind: LogKind, val text: String)
+/** [friendly] は会話の画面に出す言い方。会話に出さない記録では null。 */
+data class LogEntry(
+    val id: Long,
+    val timeMillis: Long,
+    val step: Int,
+    val kind: LogKind,
+    val text: String,
+    val friendly: String? = null,
+)
 
 data class AgentUiState(
     val running: Boolean = false,
     val step: Int = 0,
     val status: String = "待機中",
     val logs: List<LogEntry> = emptyList(),
+    val outcome: Outcome = Outcome.NONE,
 )
+
+enum class Outcome { NONE, DONE, STOPPED, FAILED }
+
+/** ループの終わり方。 */
+private data class Ending(val outcome: Outcome, val text: String)
 
 data class ActionResult(val success: Boolean, val message: String)
 
@@ -68,22 +82,28 @@ class AgentLoopManager(
 
     /** 実行を始める。すでに動いていれば何もせず false。 */
     @Synchronized
-    fun start(goal: String, mode: ModelMode, modelPath: String?, device: AgentDevice): Boolean {
+    fun start(
+        goal: String,
+        mode: ModelMode,
+        modelPath: String?,
+        device: AgentDevice,
+        shortcut: Shortcut? = null,
+    ): Boolean {
         val trimmed = goal.trim()
         if (trimmed.isEmpty() || isRunning || job?.isActive == true) return false
         this.device = device
-        _state.value = AgentUiState(running = true, status = "準備中")
+        _state.update { AgentUiState(running = true, status = "準備中", logs = it.logs) }
         job = scope.launch {
             val outcome = try {
-                run(trimmed, mode, modelPath, device)
+                run(trimmed, mode, modelPath, device, shortcut)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: LlmUnavailableException) {
                 log(0, LogKind.ERROR, "モデルを使えません: ${e.message}")
-                "モデルを使えないため止まりました"
+                Ending(Outcome.FAILED, "モデルを使えないため止まりました")
             } catch (e: Exception) {
                 log(0, LogKind.ERROR, "予期しないエラー: ${e.message ?: e.javaClass.simpleName}")
-                "エラーで止まりました"
+                Ending(Outcome.FAILED, "エラーで止まりました")
             }
             finish(outcome)
         }
@@ -96,7 +116,7 @@ class AgentLoopManager(
         if (!isRunning) return
         job?.cancel()
         log(_state.value.step, LogKind.INFO, "停止しました（$reason）")
-        finish("停止しました")
+        finish(Ending(Outcome.STOPPED, "停止しました"))
     }
 
     /** 実行を止め、ログと状態を最初に戻し、読み込んだモデルを手放す。 */
@@ -112,28 +132,50 @@ class AgentLoopManager(
     fun note(kind: LogKind, text: String) = log(_state.value.step, kind, text)
 
     @Synchronized
-    private fun finish(outcome: String) {
+    private fun finish(ending: Ending) {
         if (!_state.value.running) return
-        _state.update { it.copy(running = false, status = outcome) }
-        device?.showFinished(outcome)
+        _state.update { it.copy(running = false, status = ending.text, outcome = ending.outcome) }
+        device?.showFinished(ending.text)
         device = null
     }
 
-    private suspend fun run(goal: String, mode: ModelMode, modelPath: String?, device: AgentDevice): String {
+    private fun failed(text: String) = Ending(Outcome.FAILED, text)
+
+    private suspend fun run(
+        goal: String,
+        mode: ModelMode,
+        modelPath: String?,
+        device: AgentDevice,
+        shortcut: Shortcut?,
+    ): Ending {
         llm.beginRun()
         log(0, LogKind.INFO, "ゴール: $goal")
+        var opened: String? = null
+        if (shortcut != null) {
+            // 行き先が決まっている頼みは、LLMを待たずに進める
+            when (val end = takeShortcut(shortcut, device)) {
+                is ShortcutEnd.Finished -> return end.ending
+                is ShortcutEnd.Continue -> opened = end.history
+            }
+        }
         report(device, 0, "モデルを準備しています")
-        val engines = llm.prepare(mode, modelPath) { log(0, LogKind.INFO, it) }
+        val engines = try {
+            llm.prepare(mode, modelPath) { log(0, LogKind.INFO, it) }
+        } catch (e: LlmUnavailableException) {
+            if (opened == null) throw e
+            log(0, LogKind.ERROR, "モデルを使えません: ${e.message}")
+            return failed("画面は開きました。続きを自動で進めるには、設定でモデルを用意してください")
+        }
         log(0, LogKind.INFO, "使用できるモデル: $engines")
 
         val allApps = device.launchableApps()
         val apps = Relevance.selectApps(goal, allApps, MAX_APPS_IN_PROMPT)
         val plan = makePlan(goal, mode, modelPath, apps, device)
 
-        val history = mutableListOf<String>()
+        val history = listOfNotNull(opened).toMutableList()
         var correction: String? = null
         var failuresInARow = 0
-        var actionsPerformed = 0
+        var actionsPerformed = history.size
         var previous: ScreenSnapshot? = null
         var lastAction: AgentAction? = null
         var ineffectiveRepeats = 0
@@ -144,7 +186,7 @@ class AgentLoopManager(
             // ① 画面の取得
             report(device, step, "画面を読み取っています")
             val screen = captureSettled(device, previous?.signature())
-                ?: return "画面を読み取れないため止まりました（画面ロック中の可能性があります）"
+                ?: return failed("画面を読み取れないため止まりました（画面ロック中の可能性があります）")
 
             // 直前の操作で画面が変わったかを履歴に書き足す
             val before = previous
@@ -153,7 +195,7 @@ class AgentLoopManager(
                 history[history.lastIndex] += if (changed) " / screen changed" else " / NO EFFECT"
                 ineffectiveRepeats = if (changed) 0 else ineffectiveRepeats + 1
                 if (ineffectiveRepeats >= MAX_INEFFECTIVE) {
-                    return "操作しても画面が変わらないため止まりました"
+                    return failed("操作しても画面が変わらないため止まりました")
                 }
             }
             previous = null
@@ -182,7 +224,7 @@ class AgentLoopManager(
                 is ParseResult.Failure -> {
                     log(step, LogKind.ERROR, result.message)
                     correction = result.message
-                    if (++failuresInARow >= MAX_FAILURES) return "正しい指示が続けて得られず止まりました"
+                    if (++failuresInARow >= MAX_FAILURES) return failed("正しい指示が続けて得られず止まりました")
                     continue
                 }
             }
@@ -194,11 +236,11 @@ class AgentLoopManager(
                     // 小さいモデルは、何もしないうちに終わったと答えることがある
                     correction = "No action was performed yet. Choose the first action."
                     log(step, LogKind.ERROR, "まだ何も操作していないため、完了の申告を受け付けませんでした")
-                    if (++failuresInARow >= MAX_FAILURES) return "ゴールに進めないため止まりました: ${action.reason}"
+                    if (++failuresInARow >= MAX_FAILURES) return failed("ゴールに進めないため止まりました: ${action.reason}")
                     continue
                 }
                 log(step, LogKind.RESULT, action.describe())
-                return "完了: ${action.reason}"
+                return Ending(Outcome.DONE, action.reason)
             }
 
             val checked = when (val validation = ActionValidator.validate(action, screen, allApps)) {
@@ -208,25 +250,26 @@ class AgentLoopManager(
                     history += "$step ${action.describe()} -> rejected"
                     lastAction = null
                     correction = validation.message
-                    if (++failuresInARow >= MAX_FAILURES) return "実行できる指示が続けて得られず止まりました"
+                    if (++failuresInARow >= MAX_FAILURES) return failed("実行できる指示が続けて得られず止まりました")
                     continue
                 }
             }
 
-            val riskyLabel = RiskGuard.confirmationLabel(checked.action, checked.target)
-            if (riskyLabel != null) {
+            val question = RiskGuard.confirmationMessage(checked.action, checked.target, allApps)
+            if (question != null) {
                 report(device, step, "確認を待っています")
-                log(step, LogKind.INFO, "「$riskyLabel」を押してよいか確認しています")
-                if (!device.confirm("「$riskyLabel」を押します。よろしいですか？")) {
-                    log(step, LogKind.RESULT, "「$riskyLabel」は押しませんでした")
-                    return "確認で中止しました"
+                log(step, LogKind.INFO, "確認: $question")
+                if (!device.confirm(question)) {
+                    log(step, LogKind.RESULT, "確認で「やめる」が選ばれました")
+                    return Ending(Outcome.STOPPED, "確認で中止しました")
                 }
             }
 
             // ③ 実行
-            report(device, step, checked.action.describe())
+            val friendly = checked.action.friendly(checked.target, allApps)
+            report(device, step, friendly)
             val name = checked.target?.let { " 「${it.label.take(24)}」" }.orEmpty()
-            log(step, LogKind.ACTION, checked.action.describe() + name)
+            log(step, LogKind.ACTION, checked.action.describe() + name, friendly)
             val result = device.perform(checked.action, checked.target)
             log(step, if (result.success) LogKind.RESULT else LogKind.ERROR, result.message)
             history += "$step ${checked.action.describe()}$name -> ${if (result.success) "ok" else "failed"}"
@@ -236,7 +279,7 @@ class AgentLoopManager(
                 correction = null
             } else {
                 correction = result.message
-                if (++failuresInARow >= MAX_FAILURES) return "操作が続けて失敗したため止まりました"
+                if (++failuresInARow >= MAX_FAILURES) return failed("操作が続けて失敗したため止まりました")
             }
             previous = screen
             lastAction = checked.action
@@ -244,7 +287,61 @@ class AgentLoopManager(
             // ④ 画面遷移を待つ
             delay(transitionDelayMs)
         }
-        return "${MAX_STEPS}ステップで終わらなかったため止まりました"
+        return failed("${MAX_STEPS}ステップで終わらなかったため止まりました")
+    }
+
+    private sealed interface ShortcutEnd {
+        data class Finished(val ending: Ending) : ShortcutEnd
+
+        /** 続きはLLMで進める。[history] はここまでにした操作。 */
+        data class Continue(val history: String) : ShortcutEnd
+    }
+
+    /** 決まった画面を開き、スイッチ1つで済む頼みならその場で終える。 */
+    private suspend fun takeShortcut(shortcut: Shortcut, device: AgentDevice): ShortcutEnd {
+        val before = device.capture()?.signature()
+        val friendly = shortcut.first.friendly(null)
+        report(device, 0, friendly)
+        log(0, LogKind.ACTION, shortcut.first.describe(), friendly)
+        val opened = device.perform(shortcut.first, null)
+        log(0, if (opened.success) LogKind.RESULT else LogKind.ERROR, opened.message)
+        if (!opened.success) return ShortcutEnd.Finished(failed(opened.message))
+        val history = "0 ${shortcut.first.describe()} -> ok"
+        delay(transitionDelayMs)
+
+        val wanted = shortcut.switchTo ?: return ShortcutEnd.Continue(history)
+        val page = shortcut.page ?: return ShortcutEnd.Continue(history)
+        val word = if (wanted) "オン" else "オフ"
+        val screen = captureSettled(device, before) ?: return ShortcutEnd.Continue(history)
+        val toggle = mainSwitch(screen, page) ?: return ShortcutEnd.Continue(history)
+        if (toggle.checked == wanted) {
+            return ShortcutEnd.Finished(Ending(Outcome.DONE, "${page.label}はもう${word}になっています"))
+        }
+        val tap = AgentAction.Tap(toggle.centerX, toggle.centerY)
+        val pressing = "${page.label}のスイッチを${word}にする"
+        report(device, 0, pressing)
+        log(0, LogKind.ACTION, tap.describe(), pressing)
+        val pressed = device.perform(tap, toggle)
+        log(0, if (pressed.success) LogKind.RESULT else LogKind.ERROR, pressed.message)
+        delay(transitionDelayMs)
+        repeat(SWITCH_CHECKS) {
+            val now = captureWithRetry(device)?.let { mainSwitch(it, page) }?.checked
+            if (now == wanted) return ShortcutEnd.Finished(Ending(Outcome.DONE, "${page.label}を${word}にしました"))
+            delay(SETTLE_INTERVAL_MS * 2)
+        }
+        return ShortcutEnd.Continue("$history\n0 ${tap.describe()} -> ok / switch not changed yet")
+    }
+
+    /**
+     * ページの主役のスイッチ。名前が合うものを優先し、なければいちばん上のものにする。
+     * 機内モードのページはほかの通信のスイッチも並ぶので、名前が合うときだけ押す。
+     */
+    private fun mainSwitch(screen: ScreenSnapshot, page: SettingsPage): UiElement? {
+        val switches = screen.elements.filter { it.checked != null }.sortedBy { it.top }
+        return switches.firstOrNull { s ->
+            val label = (s.text + " " + s.description).lowercase()
+            page.words.any { it in label }
+        } ?: switches.firstOrNull()?.takeIf { page != SettingsPage.AIRPLANE }
     }
 
     /** 計画は助けになる情報でしかないので、失敗しても計画なしで進む。 */
@@ -307,8 +404,8 @@ class AgentLoopManager(
     }
 
     @Synchronized
-    private fun log(step: Int, kind: LogKind, text: String) {
-        val entry = LogEntry(nextLogId++, clock(), step, kind, text)
+    private fun log(step: Int, kind: LogKind, text: String, friendly: String? = null) {
+        val entry = LogEntry(nextLogId++, clock(), step, kind, text, friendly)
         _state.update { it.copy(logs = (it.logs + entry).takeLast(MAX_LOGS)) }
     }
 
@@ -325,5 +422,6 @@ class AgentLoopManager(
         private const val CAPTURE_RETRY_MS = 700L
         private const val SETTLE_ATTEMPTS = 6
         private const val SETTLE_INTERVAL_MS = 250L
+        private const val SWITCH_CHECKS = 6
     }
 }

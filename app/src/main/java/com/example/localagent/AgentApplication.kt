@@ -6,15 +6,20 @@ import android.os.Bundle
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/** ルーターと自律ループをアプリ全体で1つだけ持つ。画面を閉じてもループは続く。 */
+/** ルーター、会話、自律ループをアプリ全体で1つだけ持つ。画面を閉じても続く。 */
 class AgentApplication : Application() {
 
     lateinit var router: HybridLlmRouter
         private set
+    lateinit var phone: PhoneControl
+        private set
+    lateinit var chat: ChatManager
+        internal set
     lateinit var loopManager: AgentLoopManager
         internal set
 
@@ -28,9 +33,23 @@ class AgentApplication : Application() {
         // QNNのライブラリが読み込まれる前に設定する必要があるので、いちばん最初に行う
         configureHexagonLibraryPath()
         registerActivityLifecycleCallbacks(ForegroundTracker())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         router = HybridLlmRouter(this) { isInForeground }
-        loopManager = AgentLoopManager(
-            llm = router,
+        phone = PhoneControl(this) { AgentAccessibilityService.connected.value }
+        loopManager = AgentLoopManager(llm = router, scope = scope)
+        chat = createChat(router, loopManager)
+    }
+
+    /** テストでは、台本どおりに答えるLLMを渡して作り直す。 */
+    internal fun createChat(llm: LlmGateway, loop: AgentLoopManager): ChatManager {
+        val settings = AgentSettings(this)
+        return ChatManager(
+            llm = llm,
+            loop = loop,
+            phone = phone,
+            device = { AgentAccessibilityService.connected.value },
+            choice = { ModelChoice(settings.mode, settings.modelPath?.takeIf { File(it).isFile }) },
+            store = ChatStore(File(filesDir, "chat.json")),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
     }

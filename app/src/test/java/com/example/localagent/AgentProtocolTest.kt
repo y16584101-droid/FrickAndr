@@ -45,6 +45,17 @@ class AgentProtocolTest {
             AgentAction.LaunchApp("com.android.settings"),
             action("""{"action":"launch_app","packageName":"com.android.settings"}"""),
         )
+        assertEquals(AgentAction.LongPress(3, 4), action("""{"action":"long_press","x":3,"y":4}"""))
+        assertEquals(AgentAction.Enter, action("""{"action":"enter"}"""))
+        assertEquals(AgentAction.ScrollUp, action("""{"action":"scroll_up"}"""))
+        assertEquals(AgentAction.OpenSettings(SettingsPage.WIFI), action("""{"action":"open_settings","page":"wifi"}"""))
+        assertEquals(AgentAction.SearchStore("Spotify"), action("""{"action":"search_store","query":"Spotify"}"""))
+        assertEquals(AgentAction.Uninstall("a.b"), action("""{"action":"uninstall","packageName":"a.b"}"""))
+        assertEquals(
+            AgentAction.Change(SystemKey.BRIGHTNESS, "40"),
+            action("""{"action":"set","name":"brightness","value":"40%"}"""),
+        )
+        assertEquals(AgentAction.Change(SystemKey.TORCH, "on"), action("""{"action":"set(flashlight, on)"}"""))
         assertEquals(AgentAction.Done("終わり"), action("""{"action":"done","reason":"終わり"}"""))
     }
 
@@ -97,6 +108,10 @@ class AgentProtocolTest {
         assertNull(RiskGuard.confirmationLabel(tap, element("購入履歴")))
         assertNull(RiskGuard.confirmationLabel(tap, element("Wi-Fi")))
         assertNull(RiskGuard.confirmationLabel(AgentAction.Back, null))
+        assertNotNull(RiskGuard.confirmationLabel(tap, element("インストール")))
+        assertNotNull(RiskGuard.confirmationLabel(tap, element("許可")))
+        assertNull(RiskGuard.confirmationLabel(tap, element("インストール済みのアプリ")))
+        assertNotNull(RiskGuard.confirmationMessage(AgentAction.Uninstall("a.b"), null, emptyList()))
     }
 
     @Test

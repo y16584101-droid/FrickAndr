@@ -54,6 +54,19 @@ wait $!
 adb pull /sdcard/slow.mp4 results/ || true
 for scale in window_animation_scale animator_duration_scale; do adb shell settings put global $scale 1; done
 
+# 会話から設定を開き、戻るジェスチャーで閉じるまでを録画する
+adb shell screenrecord --time-limit 16 --bit-rate 12000000 /sdcard/app.mp4 &
+sleep 1
+adb shell am start -n $P/.MainActivity
+sleep 5
+adb shell input tap 540 2180; sleep 2
+adb shell input text light; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input tap 96 190; sleep 2
+adb shell input keyevent KEYCODE_BACK
+wait $!
+adb pull /sdcard/app.mp4 results/ || true
+
 adb shell am start -n com.example.localagent/.MainActivity
 sleep 8
 adb exec-out screencap -p > results/9_main.png

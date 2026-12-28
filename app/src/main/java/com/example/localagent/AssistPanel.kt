@@ -1,7 +1,6 @@
 package com.example.localagent
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
@@ -11,13 +10,17 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,16 +28,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +47,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -58,7 +56,10 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * どの画面の上にも出せる入力欄。画面の切り替えを伴わない1枚のウィンドウなので、
@@ -75,19 +76,30 @@ class AssistPanel(private val service: AccessibilityService) {
         if (window != null) return
         val created = PanelWindow(service, ::hide)
         val app = service.application as AgentApplication
+        val chat = app.chat
+        val since = chat.state.value.items.lastOrNull()?.id ?: 0L
+        val openApp = {
+            service.startActivity(MainActivity.intent(service))
+            hide()
+        }
         created.content.setContent {
             AgentTheme {
-                val state by app.loopManager.state.collectAsStateWithLifecycle()
+                val state by chat.state.collectAsStateWithLifecycle()
+                // 画面を操作し始めたら、下のアプリが見えるように閉じる。ようすと停止は上の小さな表示が受け持つ
+                val operating = state.items.any { it is ChatItem.Run && it.running && it.id > since }
+                LaunchedEffect(operating) { if (operating) hide() }
                 AssistSheet(
                     state = state,
-                    onRun = { goal -> run(app, goal) },
-                    onStop = { app.loopManager.stop("アシスタント画面の停止ボタン") },
-                    onOpenApp = {
-                        service.startActivity(
-                            Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                        hide()
-                    },
+                    since = since,
+                    actions = ChatActions(
+                        onSend = { text, ask -> chat.send(text, ask, bringToFront = { bringToFront(app, openApp) }) },
+                        onStop = { chat.stop("アシスタント画面の停止ボタン") },
+                        onNewChat = {},
+                        onOpenSettings = openApp,
+                        onGrant = { openApp() },
+                        onRetry = chat::retry,
+                    ),
+                    onOpenApp = openApp,
                     onDismiss = ::hide,
                 )
             }
@@ -103,10 +115,10 @@ class AssistPanel(private val service: AccessibilityService) {
         windowManager.removeView(current)
     }
 
-    private fun run(app: AgentApplication, goal: String) {
-        val settings = AgentSettings(service)
-        val path = settings.modelPath?.takeIf { File(it).isFile }
-        if (app.loopManager.start(goal, settings.mode, path, service as AgentDevice)) hide()
+    /** Gemini Nanoは自分のアプリが前にあるときしか答えられないので、会話の画面を開いてから考える。 */
+    private suspend fun bringToFront(app: AgentApplication, openApp: () -> Unit) {
+        withContext(Dispatchers.Main) { openApp() }
+        withTimeoutOrNull(OPEN_WAIT_MS) { while (!app.isInForeground) delay(50) }
     }
 
     private fun layoutParams() = WindowManager.LayoutParams(
@@ -127,6 +139,10 @@ class AssistPanel(private val service: AccessibilityService) {
         // キーボードと一緒に毎フレーム動かすため、余白はOSに任せず Compose が受け取る
         fitInsetsTypes = 0
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
+
+    private companion object {
+        const val OPEN_WAIT_MS = 4_000L
     }
 }
 
@@ -182,14 +198,28 @@ private class PanelWindow(
     }
 }
 
+/** 下に浮かぶ1枚。入力欄はアプリと同じ部品で、返事と操作のようすもここに出る。 */
 @Composable
 private fun AssistSheet(
-    state: AgentUiState,
-    onRun: (String) -> Unit,
-    onStop: () -> Unit,
+    state: ChatUiState,
+    since: Long,
+    actions: ChatActions,
     onOpenApp: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var draft by remember { mutableStateOf("") }
+    var ask by remember { mutableStateOf(Ask.AUTO) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) {
+        if (windowFocused) {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
+    // 開いてからのやりとりだけを見せる。続きはアプリで見られる
+    val items = state.items.filter { it.id > since }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Box(
             Modifier
@@ -201,67 +231,65 @@ private fun AssistSheet(
                     onClick = onDismiss,
                 ),
         )
-        Surface(
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surface,
+        Column(
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().navigationBarsPadding().imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .animateContentSize()
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            AnimatedVisibility(
+                items.isNotEmpty(),
+                enter = fadeIn() + expandVertically(settle(), expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(settle(), shrinkTowards = Alignment.Bottom),
             ) {
-                if (state.running) Running(state, onStop) else GoalEntry(onRun, onOpenApp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    shape = RoundedCornerShape(30.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    shadowElevation = 10.dp,
+                ) { Replies(items, actions, onOpenApp) }
+            }
+            Composer(
+                draft = draft,
+                onDraftChange = { draft = it },
+                ask = ask,
+                onAskChange = { ask = it },
+                busy = state.busy,
+                onSend = {
+                    actions.onSend(draft, ask)
+                    draft = ""
+                },
+                onStop = actions.onStop,
+                fieldModifier = Modifier.focusRequester(focus),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Replies(items: List<ChatItem>, actions: ChatActions, onOpenApp: () -> Unit) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
+    Column(Modifier.animateContentSize(settle()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.heightIn(max = 340.dp).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items.forEach { item ->
+                when (item) {
+                    is ChatItem.User -> UserBubble(item.text)
+                    is ChatItem.Answer -> AnswerText(item, showCopy = false)
+                    is ChatItem.Changed -> ChangedLine(item)
+                    is ChatItem.Run -> RunCard(item, actions.onStop)
+                    is ChatItem.Missing -> MissingCard(item, ready = false, actions)
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun GoalEntry(onRun: (String) -> Unit, onOpenApp: () -> Unit) {
-    var goal by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused) {
-        if (windowFocused) {
-            focus.requestFocus()
-            keyboard?.show()
+        Pressable(onOpenApp) {
+            Text(
+                "アプリで続ける",
+                Modifier.padding(vertical = 10.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
-    Text("何をしますか？", style = MaterialTheme.typography.titleLarge)
-    OutlinedTextField(
-        value = goal,
-        onValueChange = { goal = it },
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-        placeholder = { Text("例: Wi-Fiをオフにして") },
-        maxLines = 4,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { if (goal.isNotBlank()) onRun(goal) }),
-    )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = onOpenApp, modifier = Modifier.heightIn(min = 48.dp)) { Text("アプリを開く") }
-        Button(
-            onClick = { onRun(goal) },
-            enabled = goal.isNotBlank(),
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text("実行") }
-    }
-}
-
-@Composable
-private fun Running(state: AgentUiState, onStop: () -> Unit) {
-    Text("実行中", style = MaterialTheme.typography.titleLarge)
-    Text("${state.step}/${AgentLoopManager.MAX_STEPS}  ${state.status}", style = MaterialTheme.typography.bodyLarge)
-    Button(
-        onClick = onStop,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.error,
-            contentColor = MaterialTheme.colorScheme.onError,
-        ),
-    ) { Text("停止") }
 }

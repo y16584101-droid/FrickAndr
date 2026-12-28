@@ -79,6 +79,7 @@ class AgentOnDeviceTest {
         override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "台本"
         override fun beginRun() = Unit
         override suspend fun release() = Unit
+        override suspend fun worksInBackground() = true
         override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
             val prompt = request.buildPrompt(900)
             if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "台本", 0)
@@ -177,17 +178,165 @@ class AgentOnDeviceTest {
         assertFalse(app.loopManager.isRunning)
     }
 
-    /** 画面の「初期化」で、入力、ログ、選んだモデルが最初の状態に戻ること。 */
-    @Test
-    fun resetReturnsToInitialState() {
-        val (loop, _) = run(Script { _, _ -> """{"thought":"終わり","action":"done","reason":"初期化の試験"}""" })
+    /** 質問には決まった文を少しずつ返し、操作では台本の手順を返す。 */
+    private class Talker(private val answer: String, private val steps: List<String> = emptyList()) : LlmGateway {
+        private var step = 0
+        override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "台本"
+        override fun beginRun() = Unit
+        override suspend fun release() = Unit
+        override suspend fun worksInBackground() = true
+        override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
+            if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "台本", 0)
+            if (request.kind != TaskKind.CHAT) {
+                delay(700)
+                return LlmReply(steps[step++], "台本", 0)
+            }
+            delay(1_500)
+            for (end in answer.indices step 6) {
+                if (request.onPartial?.invoke(answer.take(end)) == false) break
+                delay(30)
+            }
+            return LlmReply(answer, "Gemini Nano", 0)
+        }
+    }
+
+    private fun use(llm: LlmGateway) {
+        val loop = AgentLoopManager(llm, CoroutineScope(SupervisorJob() + Dispatchers.Default))
         app.loopManager = loop
-        AgentSettings(context).mode = ModelMode.LITERT_NPU
+        runBlocking { app.chat.clear() }
+        app.chat = app.createChat(llm, loop)
+    }
+
+    private fun openApp() {
         context.startActivity(
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
-        Thread.sleep(4_000)
+        Thread.sleep(3_500)
+    }
+
+    private fun allNodes() = automation.windows.flatMap { nodes(it.root) }
+
+    private fun press(label: String) {
+        val node = allNodes().firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
+        assertTrue("「$label」が見つかる: ${allNodes().mapNotNull { it.text ?: it.contentDescription }}", node != null)
+        val r = Rect().also(node!!::getBoundsInScreen)
+        shell("input tap ${r.centerX()} ${r.centerY()}")
+        Thread.sleep(1_200)
+    }
+
+    private fun chatSettled(): List<ChatItem> = runBlocking {
+        delay(300)
+        withTimeout(60_000) { app.chat.state.first { !it.busy } }.items
+    }
+
+    /** 会話、その場の書き換え、画面の操作、足りない許可の案内を、実際の画面で通す。 */
+    @Test
+    fun chatScreenShowsEverything() {
+        use(
+            Talker(
+                "冷蔵庫にありそうなもので、すぐ作れる3つです。\n\n1. **親子丼**: 鶏肉と卵があれば15分でできます。\n" +
+                    "2. **豚キムチ**: 炒めるだけなので、いちばん早いです。\n3. **鮭のホイル焼き**: 包んで10分待つだけです。\n\n" +
+                    "迷ったら豚キムチがおすすめです。",
+                listOf(
+                    """{"thought":"下を見る","action":"scroll_down"}""",
+                    """{"thought":"上へ戻る","action":"scroll_up"}""",
+                    """{"thought":"終わり","action":"done","reason":"設定の画面を下まで確認しました"}""",
+                ),
+            ),
+        )
+        openApp()
+        picture("a_empty")
+        press("入力欄")
+        Thread.sleep(1_500)
+        picture("b_keyboard")
+        press("おまかせ")
+        picture("c_ask")
+        press("おまかせ")
+        shell("input keyevent KEYCODE_BACK")
+        Thread.sleep(800)
+
+        app.chat.send("夕飯のメニューを3つ考えて")
+        Thread.sleep(1_000)
+        picture("d_thinking")
+        val answer = chatSettled().last() as ChatItem.Answer
+        assertTrue(answer.text, "豚キムチ" in answer.text)
+        Thread.sleep(900)
+        picture("e_answer")
+
+        shell("appops set ${context.packageName} WRITE_SETTINGS allow")
+        app.chat.send("明るさを40%にして")
+        assertTrue((chatSettled().last() as ChatItem.Changed).success)
+        assertEquals("102", shell("settings get system screen_brightness").trim())
+        app.chat.send("音量を30%にして")
+        assertTrue((chatSettled().last() as ChatItem.Changed).success)
+        shell("appops set ${context.packageName} WRITE_SETTINGS deny")
+        app.chat.send("自動回転をオンにして")
+        assertEquals(Need.WRITE_SETTINGS, (chatSettled().last() as ChatItem.Missing).need)
+        Thread.sleep(3_500)
+        picture("f_changes")
+
+        app.chat.send("設定を開いて下まで見て", Ask.OPERATE)
+        Thread.sleep(1_200)
+        picture("g_running")
+        val run = chatSettled().last() as ChatItem.Run
+        Log.i(TAG, "操作の記録: $run")
+        openApp()
+        picture("h_run_done")
+        press("手順を見る")
+        picture("i_run_steps")
+
+        press("設定")
+        Thread.sleep(800)
+        picture("j_settings")
+        shell("input swipe 540 1900 540 500 300")
+        Thread.sleep(1_200)
+        picture("k_settings_bottom")
+        press("戻る")
+        Thread.sleep(800)
+        shell("cmd uimode night yes")
+        Thread.sleep(3_000)
+        picture("l_dark_chat")
+        press("新しい会話")
+        Thread.sleep(1_200)
+        picture("m_dark_empty")
+        assertTrue(app.chat.state.value.items.isEmpty())
+        press("設定")
+        Thread.sleep(800)
+        picture("n_dark_settings")
+        shell("cmd uimode night no")
+        Thread.sleep(1_500)
+    }
+
+    /** Wi-Fiのスイッチは、モデルがなくても設定ページを開いて切り替え、もう一度頼めば戻る。 */
+    @Test
+    fun flipsRealWifiSwitchWithoutModel() {
+        use(HybridLlmRouter(context) { app.isInForeground })
+        openApp()
+        val before = shell("settings get global wifi_on").trim()
+        val first = if (before == "0") "オン" else "オフ"
+        val second = if (before == "0") "オフ" else "オン"
+        app.chat.send("Wi-Fiを${first}にして")
+        val run = chatSettled().last()
+        Log.i(TAG, "Wi-Fi: $run")
+        picture("o_wifi")
+        assertEquals(Outcome.DONE, (run as ChatItem.Run).outcome)
+        assertTrue(before != shell("settings get global wifi_on").trim())
+        app.chat.send("Wi-Fiを${second}にして")
+        assertEquals(Outcome.DONE, (chatSettled().last() as ChatItem.Run).outcome)
+        assertEquals(before, shell("settings get global wifi_on").trim())
+    }
+
+    /** 設定画面の「初期化」で、会話、記録、選んだモデルが最初の状態に戻ること。 */
+    @Test
+    fun resetReturnsToInitialState() {
+        use(Talker("こんにちは。"))
+        app.chat.send("こんにちは")
+        assertEquals(2, chatSettled().size)
+        app.loopManager.note(LogKind.INFO, "初期化の試験")
+        AgentSettings(context).mode = ModelMode.LITERT_NPU
+        openApp()
+        press("設定")
         repeat(3) {
             shell("input swipe 540 1900 540 500 300")
             Thread.sleep(700)
@@ -197,29 +346,15 @@ class AgentOnDeviceTest {
         press("初期化する")
         Thread.sleep(1_500)
         picture("7_after_reset")
-        assertEquals(AgentUiState(), loop.state.value)
+        assertEquals(AgentUiState(), app.loopManager.state.value)
+        assertEquals(ChatUiState(), app.chat.state.value)
         assertEquals(ModelMode.AUTO, AgentSettings(context).mode)
-    }
-
-    private fun press(label: String) {
-        val node = automation.windows.flatMap { nodes(it.root) }.first { it.text?.toString() == label }
-        val r = Rect().also(node::getBoundsInScreen)
-        shell("input tap ${r.centerX()} ${r.centerY()}")
-        Thread.sleep(1_200)
     }
 
     /** アシスタントの候補に出て、既定にでき、長押しと同じ呼び出しで入力欄が開くこと。 */
     @Test
     fun worksAsDefaultAssistant() {
-        val seen = mutableListOf<String>()
-        app.loopManager = AgentLoopManager(
-            Script { step, ui ->
-                seen += ui.toString()
-                if (step == 1) """{"thought":"下を見る","action":"scroll_down"}"""
-                else """{"thought":"終わり","action":"done","reason":"呼び出しの試験"}"""
-            },
-            CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        )
+        use(Talker("はい、ここで答えます。続きはアプリでも見られます。", listOf("""{"thought":"終わり","action":"done","reason":"呼び出しの試験"}""")))
         val role = "android.app.role.ASSISTANT"
         shell("cmd role add-role-holder $role ${context.packageName}")
         Thread.sleep(1_500)
@@ -234,17 +369,22 @@ class AgentOnDeviceTest {
         // 画面の切り替えではなく、設定アプリの上に重なったウィンドウであること
         assertTrue(automation.windows.any { it.root != null && it.root.packageName != context.packageName && it.type == AccessibilityWindowInfo.TYPE_APPLICATION })
 
-        // 入力して実行すると、パネルが閉じて下の設定アプリから始まる
-        shell("input text wifi")
+        // 質問の答えは、下のアプリを切り替えずにパネルの中に出る
+        shell("input text hello")
         Thread.sleep(1_000)
         picture("5_assistant_typed")
-        val run = automation.windows.flatMap { nodes(it.root) }.first { it.text?.toString() == "実行" }
-        val r = Rect().also(run::getBoundsInScreen)
-        shell("input tap ${r.centerX()} ${r.centerY()}")
-        val end = runBlocking { withTimeout(20_000) { app.loopManager.state.first { !it.running && it.step > 0 } } }
-        end.logs.forEach { Log.i(TAG, "アシスタント ${it.kind.label}: ${it.text}") }
-        assertTrue(end.status, "呼び出しの試験" in end.status)
-        assertTrue("設定アプリの画面を読めている", seen.first() != "[]")
+        press("送信")
+        assertTrue(chatSettled().last() is ChatItem.Answer)
+        Thread.sleep(1_200)
+        picture("5b_assistant_answer")
+        assertTrue(allNodes().any { "ここで答えます" in (it.text ?: "") })
+
+        // 操作を頼むと、パネルが閉じて下の設定アプリから始まる
+        app.chat.send("下まで見て", Ask.OPERATE)
+        val run = chatSettled().last() as ChatItem.Run
+        Log.i(TAG, "アシスタント: $run")
+        Thread.sleep(1_000)
+        assertFalse(allNodes().any { it.text?.toString() == "アプリで続ける" })
     }
 
     @Test

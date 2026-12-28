@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.localagent"
         minSdk = 31
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "2.0.0"
         // Galaxy S25（Snapdragon 8 Elite）専用なので 64bit ARM だけを入れる
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
