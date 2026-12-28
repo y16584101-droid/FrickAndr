@@ -268,22 +268,18 @@ class ChatManager(
 
     // endregion
 
-    /** 終わったとき、途中のまま残った項目を片づけて保存する。 */
+    /** 終わったとき、途中のまま残った項目を片づける。保存し終えてから、次の頼みを受け付ける。 */
     private fun settle() {
-        _state.update { s ->
-            ChatUiState(
-                items = s.items.mapNotNull {
-                    when (it) {
-                        is ChatItem.Answer ->
-                            if (it.writing) it.copy(writing = false).takeIf { a -> a.text.isNotBlank() } else it
-                        is ChatItem.Run ->
-                            if (it.running) it.copy(running = false, status = "停止しました", outcome = Outcome.STOPPED) else it
-                        else -> it
-                    }
-                }.takeLast(MAX_ITEMS),
-            )
-        }
+        _state.update { s -> s.copy(items = s.items.mapNotNull(::finished).takeLast(MAX_ITEMS)) }
         store.save(_state.value.items)
+        _state.update { it.copy(busy = false) }
+    }
+
+    private fun finished(item: ChatItem): ChatItem? = when (item) {
+        is ChatItem.Answer -> item.copy(writing = false, status = "").takeIf { it.text.isNotBlank() }
+        is ChatItem.Run ->
+            if (item.running) item.copy(running = false, status = "停止しました", outcome = Outcome.STOPPED) else item
+        else -> item
     }
 
     @Synchronized
