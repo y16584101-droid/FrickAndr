@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -89,6 +90,8 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
     // region 画面の読み取り
 
     override suspend fun capture(): ScreenSnapshot? = withContext(Dispatchers.Default) {
+        // 並び替わった直後の行は、控えに残った古い部品をたどると抜け落ちる。毎回、今の画面から読み直す
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
         val root = currentRoot() ?: return@withContext null
         val screen = screenBounds()
         val collector = NodeCollector(screen)
@@ -378,7 +381,7 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
             node.isEnabled && (node.isClickable || node.isEditable || node.isCheckable)
 
         private fun isChecked(node: AccessibilityNodeInfo): Boolean =
-            if (android.os.Build.VERSION.SDK_INT >= 36) {
+            if (Build.VERSION.SDK_INT >= 36) {
                 node.checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE
             } else {
                 @Suppress("DEPRECATION")
@@ -421,6 +424,7 @@ private class AgentOverlay(
     fun showStatus(text: String) = onMain {
         handler.removeCallbacks(hideLater)
         ensureView()
+        label.maxWidth = dp(200)
         label.text = text
         stopButton.text = "停止"
         stopButton.visibility = View.VISIBLE
@@ -452,6 +456,7 @@ private class AgentOverlay(
 
     fun showFinished(text: String) = onMain {
         if (root == null) return@onMain
+        label.maxWidth = dp(300)
         label.text = text
         stopButton.visibility = View.GONE
         allowButton.visibility = View.GONE

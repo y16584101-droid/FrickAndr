@@ -54,6 +54,18 @@ class AgentOnDeviceTest {
         }
     }
 
+    /** 失敗の原因を追えるように、今の画面の部品をそのまま記録する。 */
+    private fun logTree(node: AccessibilityNodeInfo?, depth: Int) {
+        if (node == null || depth > 30) return
+        Log.i(
+            TAG,
+            "木 " + " ".repeat(depth) + node.className?.toString()?.substringAfterLast('.') +
+                " 「${node.text ?: node.contentDescription ?: ""}」 押せる=${node.isClickable} " +
+                "切替=${node.isCheckable} 有効=${node.isEnabled} 見える=${node.isVisibleToUser}",
+        )
+        for (i in 0 until node.childCount) logTree(node.getChild(i), depth + 1)
+    }
+
     private lateinit var service: AgentAccessibilityService
 
     @Before
@@ -322,7 +334,8 @@ class AgentOnDeviceTest {
         Log.i(TAG, "Wi-Fi: $run")
         app.loopManager.state.value.logs.forEach { Log.i(TAG, "Wi-Fi ${it.kind.label}: ${it.text}") }
         picture("o_wifi")
-        assertEquals(Outcome.DONE, (run as ChatItem.Run).outcome)
+        if ((run as ChatItem.Run).outcome != Outcome.DONE) logTree(automation.rootInActiveWindow, 0)
+        assertEquals(Outcome.DONE, run.outcome)
         assertTrue(before != shell("settings get global wifi_on").trim())
         app.chat.send("Wi-Fiを${second}にして")
         assertEquals(Outcome.DONE, (chatSettled().last() as ChatItem.Run).outcome)

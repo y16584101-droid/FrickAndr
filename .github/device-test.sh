@@ -39,6 +39,11 @@ adb shell cmd role add-role-holder android.app.role.ASSISTANT $P
 adb shell am start -S -a android.settings.SETTINGS
 sleep 6
 adb shell dumpsys accessibility | grep -i 'bound services\|enabled services' > results/services.txt
+# 起動直後の仮想端末は遅いので、録画の前に一度開閉して温めておく
+adb shell input keyevent KEYCODE_ASSIST; sleep 12
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell am start -a android.settings.SETTINGS; sleep 3
 adb shell screenrecord --time-limit 14 --bit-rate 12000000 /sdcard/panel.mp4 &
 sleep 2
 adb shell input keyevent KEYCODE_ASSIST; sleep 3

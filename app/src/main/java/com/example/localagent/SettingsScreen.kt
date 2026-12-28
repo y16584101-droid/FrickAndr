@@ -45,7 +45,7 @@ import java.util.Locale
 /** 本人が設定画面で渡す許可。 */
 enum class Access(val title: String, val use: String) {
     CONTROL("画面の操作", "ほかのアプリのタップ、入力、読み取り"),
-    WRITE("設定の書き換え", "明るさ、自動回転、消灯時間、文字の大きさ"),
+    WRITE("設定の書き換え", "明るさ、自動回転、文字の大きさなど"),
     POLICY("サイレントとおやすみモード", "着信モードの切り替え"),
     FILES("ファイル", "Downloadに置いたモデルの読み込み"),
     ASSISTANT("デジタルアシスタント", "電源ボタンの長押しなどで呼び出す"),
