@@ -79,6 +79,9 @@ interface LlmGateway {
     fun beginRun()
 
     suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply
+
+    /** 読み込んだモデルと、変換の途中結果を捨てる。次の実行で読み込み直す。 */
+    suspend fun release()
 }
 
 /**
@@ -127,6 +130,10 @@ class HybridLlmRouter(
                 ready += "AICore（Gemini Nano）"
             } catch (e: LlmUnavailableException) {
                 problems += "AICore: ${e.message}"
+            } catch (e: AicoreEngine.BackgroundBlockedException) {
+                // 呼び出しパネルから始めたときは、すでにほかのアプリが前に出ている
+                aicoreBlockedInBackground = true
+                problems += "AICore: ほかのアプリが前に出ている間は使えません"
             }
         }
 
@@ -151,6 +158,11 @@ class HybridLlmRouter(
         throw LlmUnavailableException(
             problems.ifEmpty { listOf("使えるモデルがありません") }.joinToString(" / "),
         )
+    }
+
+    override suspend fun release() {
+        aicoreBlockedInBackground = false
+        liteRt.release()
     }
 
     private fun routesFor(request: LlmRequest): List<Route> {
@@ -428,6 +440,14 @@ private class LiteRtLmEngine(private val context: Context) {
             throw e
         }
         return Loaded(engine, file.path, target.label, target == Target.NPU, contextTokens)
+    }
+
+    suspend fun release() = mutex.withLock {
+        withContext(dispatcher) {
+            closeCurrent()
+            File(context.cacheDir, "litertlm").deleteRecursively()
+            Unit
+        }
     }
 
     private fun closeCurrent() {

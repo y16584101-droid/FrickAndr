@@ -78,6 +78,7 @@ class AgentOnDeviceTest {
         private var step = 0
         override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "台本"
         override fun beginRun() = Unit
+        override suspend fun release() = Unit
         override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
             val prompt = request.buildPrompt(900)
             if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "台本", 0)
@@ -199,6 +200,8 @@ class AgentOnDeviceTest {
         picture("4_assistant")
         val texts = automation.windows.flatMap { nodes(it.root) }.mapNotNull { it.text?.toString() }
         assertTrue(texts.toString(), "何をしますか？" in texts)
+        // 画面の切り替えではなく、設定アプリの上に重なったウィンドウであること
+        assertTrue(automation.windows.any { it.root?.packageName == "com.android.settings" })
 
         // 入力して実行すると、パネルが閉じて下の設定アプリから始まる
         shell("input text wifi")

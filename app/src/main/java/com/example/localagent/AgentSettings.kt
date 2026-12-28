@@ -15,6 +15,9 @@ class AgentSettings(context: Context) {
         get() = preferences.getString(KEY_MODEL, null)
         set(value) = preferences.edit { putString(KEY_MODEL, value) }
 
+    /** 最初の状態に戻す。 */
+    fun clear() = preferences.edit { clear() }
+
     private companion object {
         const val KEY_MODE = "mode"
         const val KEY_MODEL = "model"

@@ -1,5 +1,7 @@
 package com.example.localagent
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -36,6 +39,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -68,6 +75,7 @@ fun AgentScreen(
     onOpenAppInfo: () -> Unit,
     onOpenFileAccess: () -> Unit,
     onOpenAssistantSettings: () -> Unit,
+    onReset: () -> Unit,
 ) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
@@ -88,6 +96,7 @@ fun AgentScreen(
             if (!accessibilityEnabled) {
                 item(key = "accessibility") {
                     SetupCard(
+                        modifier = Modifier.animateItem(),
                         title = "ユーザー補助をオンにする",
                         body = "画面の読み取りと操作に必要です。「インストール済みアプリ」から Local Agent 自律操作 を選びます。" +
                             "灰色で押せないときは、アプリ情報の右上のメニューで「制限付き設定を許可」を選んでください。",
@@ -101,6 +110,7 @@ fun AgentScreen(
             if (!canReadFiles) {
                 item(key = "files") {
                     SetupCard(
+                        modifier = Modifier.animateItem(),
                         title = "モデルの読み込みを許可する",
                         body = "Downloadフォルダに置いた .litertlm モデルを読むために使います。AICoreだけで試すなら後でもかまいません。",
                         action = "設定を開く",
@@ -109,16 +119,16 @@ fun AgentScreen(
                 }
             }
             item(key = "goal") {
-                GoalInput(state, goal, onGoalChange, accessibilityEnabled, onRun, onStop)
+                GoalInput(state, goal, onGoalChange, accessibilityEnabled, onRun, onStop, Modifier.animateItem())
             }
             item(key = "model") {
-                ModelPicker(state.running, mode, onModeChange, models, selectedModelPath, onModelSelect, canReadFiles)
+                ModelPicker(state.running, mode, onModeChange, models, selectedModelPath, onModelSelect, canReadFiles, Modifier.animateItem())
             }
             item(key = "assistant") {
-                AssistantRow(isAssistant, onOpenAssistantSettings)
+                AssistantRow(isAssistant, onOpenAssistantSettings, Modifier.animateItem())
             }
             item(key = "logHeader") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.animateItem().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("実行ログ", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onClearLogs, enabled = state.logs.isNotEmpty() && !state.running) {
                         Text("消去")
@@ -129,13 +139,17 @@ fun AgentScreen(
                 item(key = "logEmpty") {
                     Text(
                         "実行すると、AIの考えと押した座標がここに出ます。",
+                        modifier = Modifier.animateItem(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 // 新しいものを上に置き、スクロールしなくても今の動きが見えるようにする
-                items(state.logs.asReversed(), key = { it.id }) { LogRow(it) }
+                items(state.logs.asReversed(), key = { it.id }) { LogRow(it, Modifier.animateItem()) }
+            }
+            item(key = "reset") {
+                ResetButton(onReset, Modifier.animateItem())
             }
         }
     }
@@ -143,6 +157,7 @@ fun AgentScreen(
 
 @Composable
 private fun SetupCard(
+    modifier: Modifier,
     title: String,
     body: String,
     action: String,
@@ -151,6 +166,7 @@ private fun SetupCard(
     onSecondary: () -> Unit = {},
 ) {
     Card(
+        modifier = modifier,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -168,8 +184,8 @@ private fun SetupCard(
 }
 
 @Composable
-private fun AssistantRow(isAssistant: Boolean, onOpen: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun AssistantRow(isAssistant: Boolean, onOpen: () -> Unit, modifier: Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("デジタルアシスタント", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -187,6 +203,38 @@ private fun AssistantRow(isAssistant: Boolean, onOpen: () -> Unit) {
 }
 
 @Composable
+private fun ResetButton(onReset: () -> Unit, modifier: Modifier) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    TextButton(
+        onClick = { asking = true },
+        modifier = modifier,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) { Text("初期化") }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("初期化しますか？") },
+            text = {
+                Text(
+                    "実行中なら止め、入力、モデルの選択、ログ、読み込んだAIを最初の状態に戻します。" +
+                        "Downloadフォルダのモデルと、端末の許可はそのまま残ります。",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        asking = false
+                        onReset()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("初期化する") }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("キャンセル") } },
+        )
+    }
+}
+
+@Composable
 private fun GoalInput(
     state: AgentUiState,
     goal: String,
@@ -194,8 +242,10 @@ private fun GoalInput(
     accessibilityEnabled: Boolean,
     onRun: () -> Unit,
     onStop: () -> Unit,
+    modifier: Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val progress by animateFloatAsState(state.step / AgentLoopManager.MAX_STEPS.toFloat(), label = "progress")
+    Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = goal,
             onValueChange = onGoalChange,
@@ -216,7 +266,7 @@ private fun GoalInput(
                 ),
             ) { Text("停止") }
             LinearProgressIndicator(
-                progress = { state.step / AgentLoopManager.MAX_STEPS.toFloat() },
+                progress = { progress },
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
@@ -240,8 +290,9 @@ private fun ModelPicker(
     selectedPath: String?,
     onSelect: (String?) -> Unit,
     canReadFiles: Boolean,
+    modifier: Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("使用モデル", style = MaterialTheme.typography.titleMedium)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             ModelMode.entries.forEachIndexed { index, item ->
@@ -314,14 +365,14 @@ private fun describe(model: ModelFile): String {
 }
 
 @Composable
-private fun LogRow(entry: LogEntry) {
+private fun LogRow(entry: LogEntry, modifier: Modifier) {
     val color = when (entry.kind) {
         LogKind.ERROR -> MaterialTheme.colorScheme.error
         LogKind.ACTION -> MaterialTheme.colorScheme.primary
         LogKind.THOUGHT -> MaterialTheme.colorScheme.tertiary
         LogKind.INFO, LogKind.RESULT -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 entry.kind.label,

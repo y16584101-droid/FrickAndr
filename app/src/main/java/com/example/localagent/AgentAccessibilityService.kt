@@ -39,11 +39,13 @@ import kotlinx.coroutines.withContext
 class AgentAccessibilityService : AccessibilityService(), AgentDevice {
 
     private lateinit var overlay: AgentOverlay
+    private lateinit var assistPanel: AssistPanel
     private val loop: AgentLoopManager get() = (application as AgentApplication).loopManager
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         overlay = AgentOverlay(this) { loop.stop("停止ボタン") }
+        assistPanel = AssistPanel(this)
         _connected.value = this
     }
 
@@ -67,7 +69,11 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
         _connected.value = null
         loop.stop("ユーザー補助がオフになりました")
         overlay.hide()
+        assistPanel.hide()
     }
+
+    /** デジタルアシスタントとして呼ばれたとき、今の画面の上に入力欄を出す。 */
+    fun openAssistPanel() = assistPanel.show()
 
     /** 実行中だけ、音量ボタンのどちらかで緊急停止する。止まっているときは普通の音量操作のまま。 */
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -403,6 +409,8 @@ private class AgentOverlay(
     ).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         y = dp(56)
+        // 出入りはOS標準のフェードに任せる
+        windowAnimations = android.R.style.Animation_Toast
     }
 
     fun showStatus(text: String) = onMain {

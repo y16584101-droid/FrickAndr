@@ -15,9 +15,13 @@ import org.junit.Test
 private class FakeLlm(private val replies: suspend (step: Int) -> String) : LlmGateway {
     val prompts = mutableListOf<String>()
     private var calls = 0
+    var released = 0
 
     override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "テスト用"
     override fun beginRun() = Unit
+    override suspend fun release() {
+        released++
+    }
     override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
         val prompt = request.buildPrompt(900)
         if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "test", 1)
@@ -78,6 +82,17 @@ class AgentLoopManagerTest {
         assertEquals(3, state.step)
         assertTrue(device.finished!!, "オフにしました" in device.finished!!)
         assertTrue("前の操作の結果が伝わる", "screen changed" in llm.prompts.last())
+    }
+
+    @Test
+    fun resetStopsAndClearsEverything() = runBlocking {
+        val llm = FakeLlm { awaitCancellation() }
+        val loop = AgentLoopManager(llm, CoroutineScope(SupervisorJob() + Dispatchers.Default), transitionDelayMs = 0)
+        assertTrue(loop.start("試験", ModelMode.AUTO, null, FakeDevice()))
+        withTimeout(10_000) { loop.state.first { it.step == 1 } }
+        loop.reset()
+        assertEquals(AgentUiState(), loop.state.value)
+        assertEquals(1, llm.released)
     }
 
     @Test

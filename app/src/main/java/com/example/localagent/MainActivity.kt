@@ -81,6 +81,13 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenFileAccess = ::openFileAccess,
                     onOpenAssistantSettings = ::openAssistantSettings,
+                    onReset = {
+                        settings.clear()
+                        goal = ""
+                        mode = settings.mode
+                        modelPath = settings.modelPath
+                        lifecycleScope.launch { loop.reset() }
+                    },
                 )
             }
         }

@@ -99,6 +99,13 @@ class AgentLoopManager(
         finish("停止しました")
     }
 
+    /** 実行を止め、ログと状態を最初に戻し、読み込んだモデルを手放す。 */
+    suspend fun reset() {
+        stop("初期化")
+        llm.release()
+        _state.update { if (it.running) it else AgentUiState() }
+    }
+
     fun clearLogs() = _state.update { it.copy(logs = emptyList()) }
 
     /** ループの外で起きたことをログに残す。 */
