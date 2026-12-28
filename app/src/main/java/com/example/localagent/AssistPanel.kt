@@ -95,6 +95,7 @@ class AssistPanel(private val service: AccessibilityService) {
                         onStop = { chat.stop("アシスタント画面の停止ボタン") },
                         onNewChat = {},
                         onOpenSettings = openApp,
+                        onOpenModels = openApp,
                         onGrant = { openApp() },
                         onRetry = chat::retry,
                     ),
