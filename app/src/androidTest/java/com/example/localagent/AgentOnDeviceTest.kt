@@ -174,6 +174,49 @@ class AgentOnDeviceTest {
         assertFalse(app.loopManager.isRunning)
     }
 
+    /** アシスタントの候補に出て、既定にでき、長押しと同じ呼び出しで入力欄が開くこと。 */
+    @Test
+    fun worksAsDefaultAssistant() {
+        val role = "android.app.role.ASSISTANT"
+        shell("cmd role add-role-holder $role ${context.packageName}")
+        Thread.sleep(1_500)
+        assertTrue(shell("cmd role get-role-holders $role"), context.packageName in shell("cmd role get-role-holders $role"))
+        shell("am start -a android.settings.SETTINGS")
+        Thread.sleep(2_500)
+        shell("input keyevent KEYCODE_ASSIST")
+        Thread.sleep(3_500)
+        picture("4_assistant")
+        val texts = automation.windows.flatMap { nodes(it.root) }.mapNotNull { it.text?.toString() }
+        assertTrue(texts.toString(), "何をしますか？" in texts)
+
+        // 入力して実行すると、パネルが閉じて下の設定アプリから始まる
+        val seen = mutableListOf<String>()
+        app.loopManager = AgentLoopManager(
+            Script { _, ui ->
+                seen += ui.toString()
+                """{"thought":"終わり","action":"done","reason":"呼び出しの試験"}"""
+            },
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+        shell("input keyevent KEYCODE_BACK")
+        Thread.sleep(1_000)
+        shell("input keyevent KEYCODE_BACK")
+        shell("am start -a android.settings.SETTINGS")
+        Thread.sleep(2_000)
+        shell("input keyevent KEYCODE_ASSIST")
+        Thread.sleep(3_000)
+        shell("input text wifi")
+        Thread.sleep(1_000)
+        picture("5_assistant_typed")
+        val run = automation.windows.flatMap { nodes(it.root) }.first { it.text?.toString() == "実行" }
+        val r = Rect().also(run::getBoundsInScreen)
+        shell("input tap ${r.centerX()} ${r.centerY()}")
+        val end = runBlocking { withTimeout(20_000) { app.loopManager.state.first { !it.running && it.step > 0 } } }
+        end.logs.forEach { Log.i(TAG, "アシスタント ${it.kind.label}: ${it.text}") }
+        assertTrue(end.status, "呼び出しの試験" in end.status)
+        assertTrue("設定アプリの画面を読めている", seen.first() != "[]")
+    }
+
     @Test
     fun realRouterExplainsMissingModel() = runBlocking {
         val loop = AgentLoopManager(HybridLlmRouter(context) { true }, CoroutineScope(SupervisorJob() + Dispatchers.Default))

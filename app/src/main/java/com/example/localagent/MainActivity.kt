@@ -37,23 +37,30 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val loop = (application as AgentApplication).loopManager
+        val settings = AgentSettings(this)
         setContent {
             AgentTheme {
                 val state by loop.state.collectAsStateWithLifecycle()
                 val service by AgentAccessibilityService.connected.collectAsStateWithLifecycle()
                 var goal by rememberSaveable { mutableStateOf("") }
-                var mode by rememberSaveable { mutableStateOf(ModelMode.AUTO) }
-                var modelPath by rememberSaveable { mutableStateOf<String?>(null) }
+                var mode by rememberSaveable { mutableStateOf(settings.mode) }
+                var modelPath by rememberSaveable { mutableStateOf(settings.modelPath) }
 
                 AgentScreen(
                     state = state,
                     goal = goal,
                     onGoalChange = { goal = it },
                     mode = mode,
-                    onModeChange = { mode = it },
+                    onModeChange = {
+                        mode = it
+                        settings.mode = it
+                    },
                     models = models,
                     selectedModelPath = modelPath,
-                    onModelSelect = { modelPath = it },
+                    onModelSelect = {
+                        modelPath = it
+                        settings.modelPath = it
+                    },
                     accessibilityEnabled = service != null,
                     canReadFiles = canReadFiles,
                     onRun = {
@@ -101,7 +108,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AgentTheme(content: @Composable () -> Unit) {
+internal fun AgentTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val colors = when {
