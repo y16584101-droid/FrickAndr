@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                                     Need.WRITE_SETTINGS -> Access.WRITE in allowed
                                     Need.POLICY -> Access.POLICY in allowed
                                     Need.MODEL -> models.isNotEmpty()
+                                    Need.MODEL_FAILED -> false
                                 }
                             },
                             actions = ChatActions(
@@ -123,7 +124,7 @@ class MainActivity : ComponentActivity() {
                                         Need.ACCESSIBILITY -> openAccess(Access.CONTROL)
                                         Need.WRITE_SETTINGS -> openAccess(Access.WRITE)
                                         Need.POLICY -> openAccess(Access.POLICY)
-                                        Need.MODEL -> openSettings()
+                                        Need.MODEL, Need.MODEL_FAILED -> openSettings()
                                     }
                                 },
                                 onRetry = chat::retry,
@@ -136,6 +137,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 設定画面から戻ったときに、許可とモデルの一覧を読み直す。 */
+    override fun onStart() {
+        super.onStart()
+        // 呼び出しパネルを出したままアプリを開いたとき、入力欄が2つ重ならないようにする
+        AgentAccessibilityService.connected.value?.closeAssistPanel()
+    }
+
     override fun onResume() {
         super.onResume()
         access = buildSet {

@@ -66,7 +66,7 @@ adb shell screenrecord --time-limit 16 --bit-rate 12000000 /sdcard/app.mp4 &
 sleep 1
 adb shell am start -n $P/.MainActivity
 sleep 5
-adb shell input tap 540 2180; sleep 2
+adb shell input tap 700 2116; sleep 2
 adb shell input text light; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input tap 96 190; sleep 2

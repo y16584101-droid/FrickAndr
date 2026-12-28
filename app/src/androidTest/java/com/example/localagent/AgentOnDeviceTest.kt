@@ -239,6 +239,7 @@ class AgentOnDeviceTest {
                     "2. **豚キムチ**: 炒めるだけなので、いちばん早いです。\n3. **鮭のホイル焼き**: 包んで10分待つだけです。\n\n" +
                     "迷ったら豚キムチがおすすめです。",
                 listOf(
+                    """{"thought":"設定を開く","action":"launch_app","packageName":"com.android.settings"}""",
                     """{"thought":"下を見る","action":"scroll_down"}""",
                     """{"thought":"上へ戻る","action":"scroll_up"}""",
                     """{"thought":"終わり","action":"done","reason":"設定の画面を下まで確認しました"}""",
@@ -277,7 +278,7 @@ class AgentOnDeviceTest {
         picture("f_changes")
 
         app.chat.send("設定を開いて下まで見て", Ask.OPERATE)
-        Thread.sleep(1_200)
+        Thread.sleep(5_000)
         picture("g_running")
         val run = chatSettled().last() as ChatItem.Run
         Log.i(TAG, "操作の記録: $run")
@@ -319,6 +320,7 @@ class AgentOnDeviceTest {
         app.chat.send("Wi-Fiを${first}にして")
         val run = chatSettled().last()
         Log.i(TAG, "Wi-Fi: $run")
+        app.loopManager.state.value.logs.forEach { Log.i(TAG, "Wi-Fi ${it.kind.label}: ${it.text}") }
         picture("o_wifi")
         assertEquals(Outcome.DONE, (run as ChatItem.Run).outcome)
         assertTrue(before != shell("settings get global wifi_on").trim())
@@ -364,8 +366,7 @@ class AgentOnDeviceTest {
         shell("input keyevent KEYCODE_ASSIST")
         Thread.sleep(3_500)
         picture("4_assistant")
-        val texts = automation.windows.flatMap { nodes(it.root) }.mapNotNull { it.text?.toString() }
-        assertTrue(texts.toString(), "何をしますか？" in texts)
+        assertTrue(allNodes().any { it.contentDescription?.toString() == "入力欄" })
         // 画面の切り替えではなく、設定アプリの上に重なったウィンドウであること
         assertTrue(automation.windows.any { it.root != null && it.root.packageName != context.packageName && it.type == AccessibilityWindowInfo.TYPE_APPLICATION })
 

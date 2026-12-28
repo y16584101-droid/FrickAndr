@@ -312,8 +312,20 @@ class AgentLoopManager(
         val wanted = shortcut.switchTo ?: return ShortcutEnd.Continue(history)
         val page = shortcut.page ?: return ShortcutEnd.Continue(history)
         val word = if (wanted) "オン" else "オフ"
-        val screen = captureSettled(device, before) ?: return ShortcutEnd.Continue(history)
-        val toggle = mainSwitch(screen, page) ?: return ShortcutEnd.Continue(history)
+        var screen = captureSettled(device, before) ?: return ShortcutEnd.Continue(history)
+        var found = mainSwitch(screen, page)
+        for (attempt in 1..SWITCH_CHECKS) {
+            // 電波を探すページは、枠だけ先に出てスイッチがあとから並ぶことがある
+            if (found != null) break
+            delay(SETTLE_INTERVAL_MS * 2)
+            screen = captureWithRetry(device) ?: screen
+            found = mainSwitch(screen, page)
+        }
+        val toggle = found
+        if (toggle == null) {
+            log(0, LogKind.INFO, "スイッチを見つけられませんでした: " + screen.elements.joinToString { it.label }.take(300))
+            return ShortcutEnd.Continue(history)
+        }
         if (toggle.checked == wanted) {
             return ShortcutEnd.Finished(Ending(Outcome.DONE, "${page.label}はもう${word}になっています"))
         }

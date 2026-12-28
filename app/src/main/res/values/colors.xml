@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0C1719</color>
+    <!-- Look.kt の背景色と同じ。起動した瞬間から会話の画面まで色が変わらないようにする -->
+    <color name="app_background">#EDF3F3</color>
 </resources>

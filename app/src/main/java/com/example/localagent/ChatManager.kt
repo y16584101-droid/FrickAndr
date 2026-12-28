@@ -59,7 +59,8 @@ sealed interface ChatItem {
 
 data class ChatUiState(val items: List<ChatItem> = emptyList(), val busy: Boolean = false)
 
-data class ModelChoice(val mode: ModelMode, val path: String?)
+/** [available] は、読み込めるモデルのファイルが1つでもあるか。 */
+data class ModelChoice(val mode: ModelMode, val path: String?, val available: Boolean = false)
 
 /** 会話、すぐ終わる書き換え、画面の操作を、1つの入力欄から受け持つ。 */
 class ChatManager(
@@ -207,7 +208,9 @@ class ChatManager(
         } catch (e: LlmUnavailableException) {
             remove(id)
             loop.note(LogKind.ERROR, "モデルを使えません: ${e.message}")
-            add(ChatItem.Missing(newId(), Need.MODEL, Need.MODEL.reason, request, ask))
+            val need = if (chosen.available) Need.MODEL_FAILED else Need.MODEL
+            val detail = if (chosen.available) "${need.reason}\n理由: ${e.message}" else need.reason
+            add(ChatItem.Missing(newId(), need, detail, request, ask))
         }
     }
 
@@ -326,7 +329,7 @@ class ChatStore(private val file: File) {
             return
         }
         val array = JSONArray()
-        items.forEach { item -> encode(item)?.let(array::put) }
+        items.forEach { array.put(encode(it)) }
         try {
             val next = File(file.path + ".new")
             next.writeText(array.toString())
@@ -336,7 +339,7 @@ class ChatStore(private val file: File) {
         }
     }
 
-    private fun encode(item: ChatItem): JSONObject? {
+    private fun encode(item: ChatItem): JSONObject {
         val o = JSONObject().put("id", item.id)
         return when (item) {
             is ChatItem.User -> o.put("k", "user").put("t", item.text)
@@ -344,7 +347,8 @@ class ChatStore(private val file: File) {
             is ChatItem.Changed -> o.put("k", "changed").put("t", item.text).put("ok", item.success)
             is ChatItem.Run -> o.put("k", "run").put("t", item.goal).put("n", item.step).put("s", item.status)
                 .put("steps", JSONArray(item.steps)).put("o", item.outcome.name)
-            is ChatItem.Missing -> null
+            is ChatItem.Missing -> o.put("k", "missing").put("t", item.request).put("need", item.need.name)
+                .put("d", item.detail).put("ask", item.ask.name)
         }
     }
 
@@ -367,6 +371,11 @@ class ChatStore(private val file: File) {
                     steps = (0 until steps.length()).map(steps::getString),
                     outcome = Outcome.entries.firstOrNull { it.name == o.optString("o") } ?: Outcome.NONE,
                 )
+            }
+
+            "missing" -> Need.entries.firstOrNull { it.name == o.optString("need") }?.let { need ->
+                val ask = Ask.entries.firstOrNull { it.name == o.optString("ask") } ?: Ask.AUTO
+                ChatItem.Missing(id, need, o.optString("d"), text, ask)
             }
 
             else -> null

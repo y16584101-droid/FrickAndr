@@ -76,6 +76,8 @@ class AgentAccessibilityService : AccessibilityService(), AgentDevice {
     /** デジタルアシスタントとして呼ばれたとき、今の画面の上に入力欄を出す。 */
     fun openAssistPanel() = assistPanel.show()
 
+    fun closeAssistPanel() = assistPanel.hide()
+
     /** 実行中だけ、音量ボタンのどちらかで緊急停止する。止まっているときは普通の音量操作のまま。 */
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val isVolume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN

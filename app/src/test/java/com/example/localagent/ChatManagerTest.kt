@@ -41,14 +41,14 @@ private class FakePhone(private val need: Need? = null) : Phone {
 class ChatManagerTest {
     private val file: File = File.createTempFile("chat", ".json").apply { delete() }
 
-    private fun chat(llm: LlmGateway, phone: Phone = FakePhone(), device: AgentDevice? = FakeDevice()): ChatManager {
+    private fun chat(llm: LlmGateway, phone: Phone = FakePhone(), device: AgentDevice? = FakeDevice(), hasModel: Boolean = false): ChatManager {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         return ChatManager(
             llm = llm,
             loop = AgentLoopManager(llm, scope, transitionDelayMs = 0),
             phone = phone,
             device = { device },
-            choice = { ModelChoice(ModelMode.AUTO, null) },
+            choice = { ModelChoice(ModelMode.AUTO, null, hasModel) },
             store = ChatStore(file),
             scope = scope,
         )
@@ -121,6 +121,15 @@ class ChatManagerTest {
         val items = runBlocking { withTimeout(10_000) { chat.state.first { !it.busy } } }.items
         assertEquals("はい", (items.last() as ChatItem.Answer).text)
         assertEquals("頼みは1つのまま", 2, items.size)
+    }
+
+    /** モデルがあるのに動かないときは、置き場所の案内ではなく理由を見せ、開き直しても頼みをやり直せる。 */
+    @Test
+    fun explainsWhyAnExistingModelFailed() {
+        val missing = chat(noModel, hasModel = true).ask("こんにちは").last() as ChatItem.Missing
+        assertEquals(Need.MODEL_FAILED, missing.need)
+        assertTrue(missing.detail, "ありません" in missing.detail)
+        assertEquals(missing, chat(noModel).state.value.items.last())
     }
 
     @Test

@@ -56,14 +56,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -75,6 +79,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -85,6 +91,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** 会話の画面から起きること。 */
 class ChatActions(
@@ -104,6 +111,26 @@ private val ideas = listOf(
     Idea(Glyph.Lamp, "ライトをつけて"),
     Idea(Glyph.Bag, "Spotifyをインストールして"),
 )
+
+/**
+ * キーボードの分の余白。別のアプリのキーボードが閉じきる前に開くと、最初だけその高さが届いて
+ * 入力欄が画面の中ほどに出てしまうので、一度閉じたのを見てから従う。
+ */
+@Composable
+private fun keyboardInsets(): WindowInsets {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    var ours by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(ime, density, windowFocused) {
+        if (ours || !windowFocused) return@LaunchedEffect
+        snapshotFlow { ime.getBottom(density) }.first { it == 0 }
+        ours = true
+    }
+    return if (ours) ime else NoInsets
+}
+
+private val NoInsets = WindowInsets(0, 0, 0, 0)
 
 @Composable
 internal fun ChatScreen(
@@ -142,7 +169,7 @@ internal fun ChatScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(0f to base.copy(alpha = 0f), 0.35f to base))
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .windowInsetsPadding(keyboardInsets().union(WindowInsets.navigationBars))
                 .padding(top = 20.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -180,12 +207,14 @@ private fun Welcome(onPick: (String) -> Unit) {
             else -> "こんばんは"
         }
     }
-    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val insets = keyboardInsets()
+    val density = LocalDensity.current
+    val typing by remember(insets, density) { derivedStateOf { insets.getBottom(density) > 0 } }
     val dropSize by animateDpAsState(if (typing) 128.dp else 232.dp, settle(), label = "drop")
     Column(
         Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+            .windowInsetsPadding(keyboardInsets().exclude(WindowInsets.navigationBars))
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -241,12 +270,19 @@ private fun Arriving(delayMs: Long = 0, content: @Composable () -> Unit) {
 private fun Conversation(state: ChatUiState, granted: (Need) -> Boolean, actions: ChatActions) {
     val list = rememberLazyListState()
     val newest = state.items.asReversed()
+    // 開き直したときや、さかのぼったときに、前からある項目まで現れる動きをしないようにする
+    val seen = rememberSaveable { state.items.dropLast(if (state.busy) 1 else 0).lastOrNull()?.id ?: 0L }
     // 自分が送ったときは、必ずいちばん新しいところへ戻る
-    LaunchedEffect(state.items.count { it is ChatItem.User }) { list.animateScrollToItem(0) }
+    val sent = state.items.count { it is ChatItem.User }
+    var scrolledFor by remember { mutableStateOf(sent) }
+    LaunchedEffect(sent) {
+        if (sent != scrolledFor) list.animateScrollToItem(0)
+        scrolledFor = sent
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+            .windowInsetsPadding(keyboardInsets().union(WindowInsets.navigationBars)),
         state = list,
         reverseLayout = true,
         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom),
@@ -268,7 +304,7 @@ private fun Conversation(state: ChatUiState, granted: (Need) -> Boolean, actions
                 when (item) {
                     is ChatItem.User -> UserBubble(item.text)
                     is ChatItem.Answer -> AnswerText(item)
-                    is ChatItem.Changed -> ChangedLine(item)
+                    is ChatItem.Changed -> ChangedLine(item, fresh = item.id > seen)
                     is ChatItem.Run -> RunCard(item, actions.onStop)
                     is ChatItem.Missing -> MissingCard(item, granted(item.need), actions)
                 }
@@ -346,9 +382,9 @@ private fun CopyRow(item: ChatItem.Answer) {
 }
 
 @Composable
-internal fun ChangedLine(item: ChatItem.Changed) {
+internal fun ChangedLine(item: ChatItem.Changed, fresh: Boolean = true) {
     val color = if (item.success) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-    val size = remember { Animatable(0.4f) }
+    val size = remember { Animatable(if (fresh) 0.4f else 1f) }
     LaunchedEffect(item.id) { size.animateTo(1f, pop()) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
@@ -519,7 +555,7 @@ internal fun MissingCard(item: ChatItem.Missing, ready: Boolean, actions: ChatAc
                 WideButton("続ける", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { actions.onRetry(item) }
             } else {
                 WideButton(item.need.button, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) {
-                    actions.onGrant(item.need)
+                    if (item.need == Need.MODEL_FAILED) actions.onRetry(item) else actions.onGrant(item.need)
                 }
             }
         }
@@ -540,8 +576,9 @@ internal fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
-    fieldModifier: Modifier = Modifier,
+    focus: FocusRequester = remember { FocusRequester() },
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
     var choosing by rememberSaveable { mutableStateOf(false) }
     Surface(
         modifier = modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -564,7 +601,16 @@ internal fun Composer(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)) {
+            // 文字のないところを触っても入力を始められる
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(remember { MutableInteractionSource() }, indication = null) {
+                        focus.requestFocus()
+                        keyboard?.show()
+                    }
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
+            ) {
                 if (draft.isEmpty()) {
                     Text(
                         "何をしますか？",
@@ -575,7 +621,7 @@ internal fun Composer(
                 BasicTextField(
                     value = draft,
                     onValueChange = onDraftChange,
-                    modifier = fieldModifier.fillMaxWidth().semantics { contentDescription = "入力欄" },
+                    modifier = Modifier.focusRequester(focus).fillMaxWidth().semantics { contentDescription = "入力欄" },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
                     maxLines = 6,

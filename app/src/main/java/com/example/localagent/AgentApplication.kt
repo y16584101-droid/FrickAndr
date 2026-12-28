@@ -48,7 +48,13 @@ class AgentApplication : Application() {
             loop = loop,
             phone = phone,
             device = { AgentAccessibilityService.connected.value },
-            choice = { ModelChoice(settings.mode, settings.modelPath?.takeIf { File(it).isFile }) },
+            choice = {
+                ModelChoice(
+                    mode = settings.mode,
+                    path = settings.modelPath?.takeIf { File(it).isFile },
+                    available = ModelCatalog.find(this).isNotEmpty(),
+                )
+            },
             store = ChatStore(File(filesDir, "chat.json")),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
