@@ -1,5 +1,6 @@
 package com.example.localagent
 
+import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
 
     private var canReadFiles by mutableStateOf(false)
+    private var isAssistant by mutableStateOf(false)
     private var models by mutableStateOf<List<ModelFile>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     },
                     accessibilityEnabled = service != null,
                     canReadFiles = canReadFiles,
+                    isAssistant = isAssistant,
                     onRun = {
                         // 消されたモデルを指したままにならないよう、今あるものだけを渡す
                         val path = modelPath?.takeIf { selected -> models.any { it.path == selected } }
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
                         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
                     },
                     onOpenFileAccess = ::openFileAccess,
+                    onOpenAssistantSettings = ::openAssistantSettings,
                 )
             }
         }
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         canReadFiles = Environment.isExternalStorageManager()
+        isAssistant = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
         lifecycleScope.launch {
             models = withContext(Dispatchers.IO) { ModelCatalog.find(applicationContext) }
         }
@@ -96,6 +101,13 @@ class MainActivity : ComponentActivity() {
     private fun openFileAccess() {
         if (!open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri()))) {
             open(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+    }
+
+    /** アシスタントはアプリから直接は頼めない決まりなので、選ぶ画面を開く。 */
+    private fun openAssistantSettings() {
+        if (!open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))) {
+            open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         }
     }
 

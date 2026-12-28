@@ -60,12 +60,14 @@ fun AgentScreen(
     onModelSelect: (String?) -> Unit,
     accessibilityEnabled: Boolean,
     canReadFiles: Boolean,
+    isAssistant: Boolean,
     onRun: () -> Unit,
     onStop: () -> Unit,
     onClearLogs: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onOpenFileAccess: () -> Unit,
+    onOpenAssistantSettings: () -> Unit,
 ) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
@@ -111,6 +113,9 @@ fun AgentScreen(
             }
             item(key = "model") {
                 ModelPicker(state.running, mode, onModeChange, models, selectedModelPath, onModelSelect, canReadFiles)
+            }
+            item(key = "assistant") {
+                AssistantRow(isAssistant, onOpenAssistantSettings)
             }
             item(key = "logHeader") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -159,6 +164,25 @@ private fun SetupCard(
                 if (secondary != null) TextButton(onClick = onSecondary) { Text(secondary) }
             }
         }
+    }
+}
+
+@Composable
+private fun AssistantRow(isAssistant: Boolean, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("デジタルアシスタント", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (isAssistant) {
+                    "Local Agent が選ばれています。どの画面からでも呼び出せます。"
+                } else {
+                    "「デジタルアシスタントアプリ」で Local Agent を選ぶと、どの画面からでも呼び出せます。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onOpen) { Text(if (isAssistant) "変更" else "設定を開く") }
     }
 }
 

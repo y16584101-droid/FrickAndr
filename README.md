@@ -1,0 +1,73 @@
+# Local Agent
+
+Galaxy S25（Snapdragon 8 Elite / SM8750）で動かす、端末内AIだけの自律操作アプリです。
+ゴールを文章で入れると、画面を読み取り、考え、タップや入力をくり返します（最大15ステップ）。
+INTERNET 権限を持たないので、画面の内容は外へ送れません。
+
+## ディレクトリ構成
+
+```
+LocalAgent/
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle.properties
+├── gradle/
+│   ├── libs.versions.toml
+│   └── wrapper/gradle-wrapper.properties
+├── .github/
+│   ├── workflows/build-apk.yml        APKの組み立て
+│   ├── workflows/device-test.yml      仮想端末での動作テスト
+│   └── device-test.sh
+└── app/
+    ├── build.gradle.kts
+    └── src/
+        ├── main/
+        │   ├── AndroidManifest.xml
+        │   ├── java/com/example/localagent/
+        │   │   ├── AgentApplication.kt            全体で1つのルーターとループ、NPUライブラリの場所の設定
+        │   │   ├── HybridLlmRouter.kt             AICore と LiteRT-LM（NPU）の使い分け
+        │   │   ├── AgentAccessibilityService.kt   画面の読み取り、操作、停止ボタン
+        │   │   ├── AgentLoopManager.kt            自律ループ
+        │   │   ├── AgentProtocol.kt               画面JSON、指示の解析と検証、指示文
+        │   │   ├── AgentSettings.kt               選んだモデルの保存
+        │   │   ├── AssistActivity.kt              デジタルアシスタントとして呼ばれたときの入力欄
+        │   │   ├── AgentScreen.kt                 アプリ画面（Compose）
+        │   │   └── MainActivity.kt
+        │   └── res/（文字、色、アイコン、xml/accessibility_service_config.xml）
+        ├── test/           JVMで動く単体テスト
+        └── androidTest/    仮想端末・実機で動くテスト
+```
+
+## 使い始める
+
+1. APKを入れる。止められたら、設定 > セキュリティおよびプライバシー > 自動ブロッカー を一時的に切る（入れたら戻す）。
+2. アプリのカードから「ユーザー補助」をオンにする。灰色なら、アプリ情報の右上メニューで「制限付き設定を許可」。
+3. モデル（.litertlm）を「ダウンロード」フォルダに置き、アプリのカードからファイルの読み込みを許可する。
+4. ゴールを入れて「実行」。止めるときは、浮いている「停止」か音量ボタン。
+
+### デジタルアシスタントとして使う
+
+設定 > アプリ > 標準アプリを選択 > デジタルアシスタントアプリ で「Local Agent」を選ぶと、
+呼び出したときに今の画面の上へ入力欄が出ます。実行すると、その画面から操作を始めます。
+
+## モデル
+
+| ファイル | 大きさ | 動く場所 | 入手 |
+|---|---|---|---|
+| `gemma-4-E2B-it_qualcomm_sm8750.litertlm` | 3.02 GB | NPU | `litert-community/gemma-4-E2B-it-litert-lm` の過去の版（9262660）。今の一覧からは外れている |
+| `gemma-4-E2B-it.litertlm` | 2.59 GB | GPU / CPU | 同じ場所の今の一覧 |
+| `Gemma3-1B-IT_q4_ekv1280_sm8750.litertlm` | 689 MB | NPU | `litert-community/Gemma3-1B-IT`。ログインと利用条件への同意が必要 |
+
+名前に `sm8750` を含むモデルをNPUで、含まない汎用モデルをGPU、だめならCPUで読み込みます。
+
+## 知っておくこと
+
+- **AICoreは、このアプリが最前面にある間しか使えません**（ML Kit GenAI の決まり）。ほかのアプリの操作中は LiteRT-LM が考えます。
+  そのため、`.litertlm` モデルがないと、ほかのアプリの操作は続けられません。
+- パスワード欄には入力しません。購入、支払い、送金、削除などのボタンは、押す前に確認を出します。
+- 銀行アプリなど、画面の読み取りを禁じているアプリは操作できません。
+
+## 組み立てる
+
+Android Studio で開いてそのままビルドするか、`gradle :app:assembleDebug` を実行します（JDK 17以上、Gradle 9.3.1）。
+`app/debug.keystore` があればその鍵で、なければ標準のデバッグ鍵で署名します。

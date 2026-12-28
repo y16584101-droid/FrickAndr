@@ -136,7 +136,7 @@ class AgentLoopManager(
 
             // ① 画面の取得
             report(device, step, "画面を読み取っています")
-            val screen = captureWithRetry(device)
+            val screen = captureSettled(device)
                 ?: return "画面を読み取れないため止まりました（画面ロック中の可能性があります）"
 
             // 直前の操作で画面が変わったかを履歴に書き足す
@@ -273,6 +273,18 @@ class AgentLoopManager(
         }
     }
 
+    /** 切り替わりの途中の画面で判断しないよう、続けて2回同じになるまで読み直す（上限あり）。 */
+    private suspend fun captureSettled(device: AgentDevice): ScreenSnapshot? {
+        var screen = captureWithRetry(device) ?: return null
+        repeat(SETTLE_ATTEMPTS) {
+            delay(SETTLE_INTERVAL_MS)
+            val next = captureWithRetry(device) ?: return null
+            if (next.app == screen.app && next.signature() == screen.signature()) return next
+            screen = next
+        }
+        return screen
+    }
+
     private suspend fun captureWithRetry(device: AgentDevice): ScreenSnapshot? {
         repeat(CAPTURE_ATTEMPTS) { attempt ->
             device.capture()?.let { return it }
@@ -303,5 +315,7 @@ class AgentLoopManager(
         private const val MAX_LOGS = 400
         private const val CAPTURE_ATTEMPTS = 4
         private const val CAPTURE_RETRY_MS = 700L
+        private const val SETTLE_ATTEMPTS = 6
+        private const val SETTLE_INTERVAL_MS = 250L
     }
 }

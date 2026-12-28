@@ -154,7 +154,15 @@ class AgentOnDeviceTest {
 
     @Test
     fun volumeKeyStopsImmediately() {
-        val end = stopWith { shell("input keyevent KEYCODE_VOLUME_DOWN") }
+        // input keyevent は入力フィルターを通らずユーザー補助に届かないため、本物のボタンと同じ入り口に流す
+        val device = shell("getevent -p").split("add device ").first { Regex("""KEY \(0001\):[^:]*\b0072\b""").containsMatchIn(it) }
+            .lineSequence().first().substringAfter(": ").trim()
+        val end = stopWith {
+            for (value in 1 downTo 0) {
+                shell("sendevent $device 1 114 $value")
+                shell("sendevent $device 0 0 0")
+            }
+        }
         assertEquals("停止しました", end.status)
         assertTrue(end.logs.any { "音量ボタン" in it.text })
     }
@@ -177,6 +185,15 @@ class AgentOnDeviceTest {
     /** アシスタントの候補に出て、既定にでき、長押しと同じ呼び出しで入力欄が開くこと。 */
     @Test
     fun worksAsDefaultAssistant() {
+        val seen = mutableListOf<String>()
+        app.loopManager = AgentLoopManager(
+            Script { step, ui ->
+                seen += ui.toString()
+                if (step == 1) """{"thought":"下を見る","action":"scroll_down"}"""
+                else """{"thought":"終わり","action":"done","reason":"呼び出しの試験"}"""
+            },
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
         val role = "android.app.role.ASSISTANT"
         shell("cmd role add-role-holder $role ${context.packageName}")
         Thread.sleep(1_500)
@@ -190,21 +207,6 @@ class AgentOnDeviceTest {
         assertTrue(texts.toString(), "何をしますか？" in texts)
 
         // 入力して実行すると、パネルが閉じて下の設定アプリから始まる
-        val seen = mutableListOf<String>()
-        app.loopManager = AgentLoopManager(
-            Script { _, ui ->
-                seen += ui.toString()
-                """{"thought":"終わり","action":"done","reason":"呼び出しの試験"}"""
-            },
-            CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        )
-        shell("input keyevent KEYCODE_BACK")
-        Thread.sleep(1_000)
-        shell("input keyevent KEYCODE_BACK")
-        shell("am start -a android.settings.SETTINGS")
-        Thread.sleep(2_000)
-        shell("input keyevent KEYCODE_ASSIST")
-        Thread.sleep(3_000)
         shell("input text wifi")
         Thread.sleep(1_000)
         picture("5_assistant_typed")
