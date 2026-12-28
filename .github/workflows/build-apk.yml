@@ -2,10 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -28,3 +29,16 @@ jobs:
         with:
           name: LocalAgent-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      # 最新のAPKだけを apk ブランチに置く（履歴は残さない）
+      - name: Publish APK to the apk branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir apk-branch
+          cp app/build/outputs/apk/debug/app-debug.apk apk-branch/LocalAgent.apk
+          cd apk-branch
+          sha256sum LocalAgent.apk > LocalAgent.apk.sha256
+          git init -q -b apk
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "APK built from ${GITHUB_SHA}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk
