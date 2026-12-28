@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -103,6 +104,8 @@ internal fun SettingsScreen(
     selectedModel: String?,
     access: Set<Access>,
     logs: List<LogEntry>,
+    /** 「考えるモデル」のところから見せる。 */
+    startAtModel: Boolean,
     actions: SettingsActions,
 ) {
     var showLogs by rememberSaveable { mutableStateOf(false) }
@@ -118,6 +121,7 @@ internal fun SettingsScreen(
         }
         LazyColumn(
             Modifier.fillMaxSize().imePadding(),
+            state = rememberLazyListState(if (startAtModel) MODEL_SECTION else 0),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = bottom + 32.dp),
         ) {
             item { SectionTitle("できること") }
@@ -151,6 +155,9 @@ internal fun SettingsScreen(
         }
     }
 }
+
+/** 設定の一覧の中で、「考えるモデル」の見出しが何番目か。 */
+private const val MODEL_SECTION = 2
 
 @Composable
 private fun SectionTitle(text: String) = Text(

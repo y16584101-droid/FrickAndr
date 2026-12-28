@@ -191,7 +191,7 @@ class AgentOnDeviceTest {
     }
 
     /** 質問には決まった文を少しずつ返し、操作では台本の手順を返す。 */
-    private class Talker(private val answer: String, private val steps: List<String> = emptyList()) : LlmGateway {
+    private class Talker(private val answer: String, private val steps: List<String> = emptyList(), private val engine: String = "Gemini Nano") : LlmGateway {
         private var step = 0
         override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "台本"
         override fun beginRun() = Unit
@@ -208,7 +208,7 @@ class AgentOnDeviceTest {
                 if (request.onPartial?.invoke(answer.take(end)) == false) break
                 delay(30)
             }
-            return LlmReply(answer, "Gemini Nano", 0)
+            return LlmReply(answer, engine, 0)
         }
     }
 
@@ -356,8 +356,6 @@ class AgentOnDeviceTest {
         picture("p_online_typing")
         press("保存して試す")
         Thread.sleep(8_000)
-        shell("input keyevent KEYCODE_BACK")
-        Thread.sleep(1_000)
         picture("q_online_rejected")
         assertTrue(app.keys.isRejected(OnlineProvider.GEMINI))
 
@@ -379,7 +377,14 @@ class AgentOnDeviceTest {
         assertEquals(Need.ONLINE_KEY, (chatSettled().last() as ChatItem.Missing).need)
         Thread.sleep(1_000)
         picture("r_online_need_key")
-        use(Talker("オンラインAIの返事は、こう出ます。"))
+        press("オンラインAIの設定を開く")
+        picture("u_online_from_card")
+        press("Claude")
+        picture("v_online_claude")
+        press("GPT")
+        picture("w_online_gpt")
+        press("戻る")
+        use(Talker("オンラインAIの返事は、こう出ます。", engine = "GPT-6.3 Astra（オンライン）"))
         openApp()
         app.chat.send("オンラインで答えて")
         Thread.sleep(900)

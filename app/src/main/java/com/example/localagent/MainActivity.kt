@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val allowed = if (service != null) access + Access.CONTROL else access - Access.CONTROL
 
+                var startAtModel by rememberSaveable { mutableStateOf(false) }
+
                 TwoLayers(
                     front = { close ->
                         SettingsScreen(
@@ -96,6 +98,7 @@ class MainActivity : ComponentActivity() {
                             selectedModel = modelPath,
                             access = allowed,
                             logs = loopState.logs,
+                            startAtModel = startAtModel,
                             actions = SettingsActions(
                                 onBack = close,
                                 onModeChange = {
@@ -172,13 +175,23 @@ class MainActivity : ComponentActivity() {
                                 onSend = { text, how -> chat.send(text, how) },
                                 onStop = { chat.stop("アプリの停止ボタン") },
                                 onNewChat = { lifecycleScope.launch { chat.clear() } },
-                                onOpenSettings = openSettings,
+                                onOpenSettings = {
+                                    startAtModel = false
+                                    openSettings()
+                                },
+                                onOpenModels = {
+                                    startAtModel = true
+                                    openSettings()
+                                },
                                 onGrant = { need ->
                                     when (need) {
                                         Need.ACCESSIBILITY -> openAccess(Access.CONTROL)
                                         Need.WRITE_SETTINGS -> openAccess(Access.WRITE)
                                         Need.POLICY -> openAccess(Access.POLICY)
-                                        Need.MODEL, Need.MODEL_FAILED, Need.ONLINE_KEY -> openSettings()
+                                        Need.MODEL, Need.MODEL_FAILED, Need.ONLINE_KEY -> {
+                                            startAtModel = true
+                                            openSettings()
+                                        }
                                     }
                                 },
                                 onRetry = chat::retry,

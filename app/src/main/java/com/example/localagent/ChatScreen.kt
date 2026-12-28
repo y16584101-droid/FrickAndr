@@ -99,6 +99,7 @@ class ChatActions(
     val onStop: () -> Unit,
     val onNewChat: () -> Unit,
     val onOpenSettings: () -> Unit,
+    val onOpenModels: () -> Unit,
     val onGrant: (Need) -> Unit,
     val onRetry: (ChatItem.Missing) -> Unit,
 )
@@ -196,7 +197,7 @@ private fun TopBar(showNew: Boolean, onlineModel: String?, actions: ChatActions)
         // 端末の外へ送る状態だと、会話の画面だけでも分かるようにする
         Box(Modifier.weight(1f)) {
             if (onlineModel != null) {
-                Pressable(onClick = actions.onOpenSettings) {
+                Pressable(onClick = actions.onOpenModels) {
                     Row(
                         Modifier
                             .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f), CircleShape)
