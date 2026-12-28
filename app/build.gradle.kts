@@ -20,6 +20,7 @@ android {
         versionName = "1.0.0"
         // Galaxy S25（Snapdragon 8 Elite）専用なので 64bit ARM だけを入れる
         ndk { abiFilters += "arm64-v8a" }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -107,4 +108,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

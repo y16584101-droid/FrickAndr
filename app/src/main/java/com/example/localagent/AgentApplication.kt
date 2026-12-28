@@ -16,7 +16,7 @@ class AgentApplication : Application() {
     lateinit var router: HybridLlmRouter
         private set
     lateinit var loopManager: AgentLoopManager
-        private set
+        internal set
 
     private var startedActivities = 0
 
