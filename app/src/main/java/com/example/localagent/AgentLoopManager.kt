@@ -327,7 +327,7 @@ class AgentLoopManager(
             log(0, LogKind.INFO, "スイッチを見つけられませんでした: " + screen.elements.joinToString { it.label }.take(300))
             // Androidは、守りたいスイッチを自動操作のアプリには見せない。見えないまま当てずっぽうで押さず、本人に任せる
             return ShortcutEnd.Finished(
-                Ending(Outcome.HANDED, "${page.label}のページを開きました。スイッチはAndroidに守られているので、1回押してください"),
+                Ending(Outcome.HANDED, "${page.label}は、このページで切り替えてください"),
             )
         }
         if (toggle.checked == wanted) {

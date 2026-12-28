@@ -431,7 +431,7 @@ internal fun RunCard(item: ChatItem.Run, onStop: () -> Unit) {
                         when {
                             !item.running -> when (item.outcome) {
                                 Outcome.DONE -> "${item.steps.size}手で完了"
-                                Outcome.HANDED -> "あと1回押すだけです"
+                                Outcome.HANDED -> "アプリからはスイッチが見えませんでした"
                                 else -> "${item.steps.size}手で終了"
                             }
                             item.step == 0 -> "操作中"
