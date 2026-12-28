@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -22,9 +23,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,11 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -266,8 +274,14 @@ private fun KeyPart(setup: OnlineSetup, actions: OnlineActions) {
     // 入力中のキーは、画面の状態としても保存しない
     var typed by remember(setup.provider) { mutableStateOf("") }
     var badShape by remember(setup.provider) { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val save = { if (actions.onSaveKey(typed)) typed = "" else badShape = true }
+    // キーボードが出ても、欄の下のボタンまで見えるようにする
+    val whole = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(focused, keyboard, badShape) { if (focused) whole.bringIntoView() }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().bringIntoViewRequester(whole).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
@@ -286,12 +300,20 @@ private fun KeyPart(setup: OnlineSetup, actions: OnlineActions) {
                     typed = it
                     badShape = false
                 },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "APIキー" },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+                    .semantics { contentDescription = "APIキー" },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { save() }),
                 decorationBox = { field ->
                     Box(
                         Modifier
@@ -317,9 +339,7 @@ private fun KeyPart(setup: OnlineSetup, actions: OnlineActions) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            WideButton("保存して試す", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) {
-                if (actions.onSaveKey(typed)) typed = "" else badShape = true
-            }
+            WideButton("保存して試す", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { save() }
         }
         val status = if (setup.checking) "${setup.model.label}につないでいます" else setup.result
         AnimatedVisibility(status != null) {
