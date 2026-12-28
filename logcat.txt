@@ -1,0 +1,83 @@
+--------- beginning of main
+12-28 04:53:30.291  2920  3105 I AgentTest: モデルなし 状態: ゴール: モデルなしの試験
+12-28 04:53:30.291  2920  3105 I AgentTest: モデルなし 状態: LiteRT-LM: Downloadフォルダに .litertlm モデルが見つかりません
+12-28 04:53:30.291  2920  3105 I AgentTest: モデルなし 状態: AICore: この端末の状態ではGemini Nanoを使えません
+12-28 04:53:30.291  2920  3105 I AgentTest: モデルなし エラー: モデルを使えません: LiteRT-LM: Downloadフォルダに .litertlm モデルが見つかりません / AICore: この端末の状態ではGemini Nanoを使えません
+12-28 04:53:41.866  2920  3275 I AgentTest: tokens=86 ui={"app":"com.example.localagent","note":"This is the agent's own screen. Use launch_app or home."}
+12-28 04:53:52.232  2920  3275 I AgentTest: tokens=539 ui={"app":"com.android.settings","title":"Settings","size":[1080,2400],"scroll":1,"ui":[{"t":"Search Settings","id":"search_action_bar","c":"LinearLayout","xy":[540,251],"tap":1},{"t":"Google \/ Services & preferences","c":"LinearLayout","xy":[540,512],"tap":1},{"t":"Network & internet \/ Mobile, Wi‑Fi, hotspot","c":"LinearLayout","xy":[540,739],"tap":1},{"t":"Connected devices \/ Bluetooth, pairing","c":"LinearLayout","xy":[540,966],"tap":1},{"t":"Apps \/ Assistant, recent apps, default apps","c":"LinearLayout","xy":[540,1193],"tap":1},{"t":"Notifications \/ Notification history, conversations","c":"LinearLayout","xy":[540,1399],"tap":1},{"t":"Sound & vibration \/ Volume and haptics","c":"LinearLayout","xy":[540,1605],"tap":1},{"t":"Modes \/ Do Not Disturb, Bedtime","c":"LinearLayout","xy":[540,1811],"tap":1},{"t":"Display & touch \/ Dark theme, font size, touch","c":"LinearLayout","xy":[540,2017],"tap":1},{"t":"Wallpaper & style \/ Colors, themed icons, app grid","c":"LinearLayout","xy":[540,2228],"tap":1}]}
+12-28 04:53:55.971  2920  3275 I AgentTest: tokens=600 ui={"app":"com.android.settings","title":"Settings","size":[1080,2400],"scroll":1,"ui":[{"t":"Search Settings","id":"search_action_bar","c":"LinearLayout","xy":[540,251],"tap":1},{"c":"LinearLayout","xy":[540,403],"tap":1},{"t":"Storage \/ 38% used - 4.94 GB free","c":"LinearLayout","xy":[540,522],"tap":1},{"t":"Battery \/ 100%","c":"LinearLayout","xy":[540,728],"tap":1},{"t":"System \/ Languages, gestures, time, backup","c":"LinearLayout","xy":[540,934],"tap":1},{"t":"About emulated device \/ sdk_gphone64_x86_64","c":"LinearLayout","xy":[540,1161],"tap":1},{"t":"Security & privacy \/ App security, device lock, permissions","c":"LinearLayout","xy":[540,1388],"tap":1},{"t":"Location \/ On \/ 5 apps have access to location","c":"LinearLayout","xy":[540,1594],"tap":1},{"t":"Passwords, passkeys & accounts \/ Suggestions for sign-in & a","c":"LinearLayout","xy":[540,1800],"tap":1},{"t":"Digital Wellbeing & parental controls \/ Screen time, app tim","c":"LinearLayout","xy":[540,2037],"tap":1},{"t":"Safety & emergency \/ Emergency SOS, medical info, alerts","c":"LinearLayout","xy":[540,2254],"tap":1}]}
+12-28 04:53:59.571  2920  3275 I AgentTest: tokens=603 ui={"app":"com.google.android.apps.nexuslauncher","title":"Home","size":[1080,2400],"scroll":1,"ui":[{"id":"base_template_card_with_date","c":"ViewGroup","xy":[540,367],"tap":1},{"t":"Mon, Dec 28","id":"date","c":"TextView","xy":[229,368],"tap":1},{"t":"Gmail","c":"TextView","xy":[416,1627],"tap":1},{"t":"Photos","c":"TextView","xy":[663,1627],"tap":1},{"t":"YouTube","c":"TextView","xy":[910,1627],"tap":1},{"t":"Phone","c":"TextView","xy":[169,1970],"tap":1},{"t":"Messages","c":"TextView","xy":[416,1970],"tap":1},{"t":"Chrome","c":"TextView","xy":[663,1970],"tap":1},{"t":"Local Agent","d":"Predicted app: Local Agent","c":"TextView","xy":[910,1970],"tap":1},{"d":"Google search","id":"search_container_hotseat","c":"FrameLayout","xy":[540,2207],"tap":1},{"d":"Google app","id":"g_icon","c":"ImageView","xy":[164,2207],"tap":1},{"d":"Voice search","id":"mic_icon","c":"ImageView","xy":[790,2207],"tap":1},{"d":"Google Lens","id":"lens_icon","c":"ImageButton","xy":[916,2207],"tap":1}]}
+12-28 04:54:06.124  2920  3275 I AgentTest: tokens=631 ui={"app":"com.android.settings","title":"Settings","size":[1080,2400],"scroll":1,"ui":[{"t":"Search Settings","id":"search_action_bar","c":"LinearLayout","xy":[540,251],"tap":1},{"c":"LinearLayout","xy":[540,403],"tap":1},{"t":"Storage \/ 38% used - 4.96 GB free","c":"LinearLayout","xy":[540,522],"tap":1},{"t":"Battery \/ 100%","c":"LinearLayout","xy":[540,728],"tap":1},{"t":"System \/ Languages, gestures, time, backup","c":"LinearLayout","xy":[540,934],"tap":1},{"t":"About emulated device \/ sdk_gphone64_x86_64","c":"LinearLayout","xy":[540,1161],"tap":1},{"t":"Security & privacy \/ App security, device lock, permissions","c":"LinearLayout","xy":[540,1388],"tap":1},{"t":"Location \/ On \/ 5 apps have access to location","c":"LinearLayout","xy":[540,1594],"tap":1},{"t":"Passwords, passkeys & accounts \/ Suggestions for sign-in & a","c":"LinearLayout","xy":[540,1800],"tap":1},{"t":"Digital Wellbeing & parental controls \/ Screen time, app tim","c":"LinearLayout","xy":[540,2037],"tap":1},{"t":"Safety & emergency \/ Emergency SOS, medical info, alerts","c":"LinearLayout","xy":[540,2254],"tap":1}]}
+12-28 04:54:09.080  2920  3275 I AgentTest: tokens=267 ui={"app":"com.google.android.settings.intelligence","title":"Settings Services","size":[1080,2400],"ui":[{"d":"Back","c":"ImageButton","xy":[63,230],"tap":1},{"t":"Search settings","id":"open_search_view_edit_text","c":"EditText","xy":[603,230],"tap":1,"edit":1}]}
+12-28 04:54:13.366  2920  3275 I AgentTest: tokens=341 ui={"app":"com.google.android.settings.intelligence","title":"Settings Services","size":[1080,2400],"ui":[{"d":"Back","c":"ImageButton","xy":[63,230],"tap":1},{"t":"battery","id":"open_search_view_edit_text","c":"EditText","xy":[529,230],"tap":1,"edit":1},{"d":"Clear text","id":"open_search_view_clear_button","c":"ImageButton","xy":[1006,230],"tap":1}]}
+12-28 04:54:16.576  2920  3275 I AgentTest: tokens=737 ui={"app":"com.google.android.settings.intelligence","title":"Settings Services","size":[1080,2400],"scroll":1,"ui":[{"d":"Back","c":"ImageButton","xy":[63,230],"tap":1},{"t":"battery","id":"open_search_view_edit_text","c":"EditText","xy":[529,230],"tap":1,"edit":1},{"d":"Clear text","id":"open_search_view_clear_button","c":"ImageButton","xy":[1006,230],"tap":1},{"t":"Use Battery Saver \/ Battery > Battery Saver","c":"LinearLayout","xy":[540,439],"tap":1},{"t":"Battery \/ Battery","c":"LinearLayout","xy":[540,662],"tap":1},{"t":"Battery Saver \/ Battery","c":"LinearLayout","xy":[540,885],"tap":1},{"t":"Battery Saver \/ Battery > Battery Saver","c":"LinearLayout","xy":[540,1108],"tap":1},{"t":"Battery usage \/ Battery > Battery usage","c":"LinearLayout","xy":[540,1331],"tap":1},{"t":"Adaptive Battery \/ Battery > Battery Saver","c":"LinearLayout","xy":[540,1554],"tap":1},{"t":"Battery percentage \/ Battery","c":"LinearLayout","xy":[540,1777],"tap":1},{"t":"App battery usage \/ Apps","c":"LinearLayout","xy":[540,2000],"tap":1},{"t":"Use Adaptive Battery \/ Battery > Battery Saver","c":"LinearLayout","xy":[540,2223],"tap":1},{"c":"LinearLayout","xy":[540,2367],"tap":1}]}
+12-28 04:54:17.197  2920  3105 I AgentTest: 手順0 状態: ゴール: 設定を開いて battery を検索して
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順0 状態: 使用できるモデル: 台本
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順0 思考: 計画（台本）: 設定を開く
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順1 状態: 台本（0.0秒、要素9個）
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順1 思考: 設定を開く
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順1 実行: launch_app(com.android.settings)
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順1 結果: アプリを開きました
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順2 状態: 台本（0.0秒、要素10個）
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順2 思考: 下を見る
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順2 実行: scroll_down()
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順2 結果: 下へスクロールしました
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順3 状態: 台本（0.0秒、要素11個）
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順3 思考: 上へ戻るため開き直す
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順3 実行: home()
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順3 結果: ホームを開きました
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順4 状態: 台本（0.0秒、要素13個）
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順4 思考: 設定を開く
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順4 実行: launch_app(com.android.settings)
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順4 結果: アプリを開きました
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順5 状態: 台本（0.0秒、要素11個）
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順5 思考: 検索を開く
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順5 実行: tap(540, 251) 「Search Settings」
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順5 結果: (540, 251) をタップしました
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順6 状態: 台本（0.0秒、要素2個）
+12-28 04:54:17.198  2920  3105 I AgentTest: 手順6 思考: 文字を入れる
+12-28 04:54:17.199  2920  3105 I AgentTest: 手順6 実行: input_text(603, 230, "battery") 「Search settings」
+12-28 04:54:17.199  2920  3105 I AgentTest: 手順6 結果: 「battery」を入力しました
+12-28 04:54:17.199  2920  3105 I AgentTest: 手順7 状態: 台本（0.0秒、要素3個）
+12-28 04:54:17.199  2920  3105 I AgentTest: 手順7 思考: 戻る
+12-28 04:54:17.199  2920  3105 I AgentTest: 手順7 実行: back()
+12-28 04:54:17.200  2920  3105 I AgentTest: 手順7 結果: 戻りました
+12-28 04:54:17.200  2920  3105 I AgentTest: 手順8 状態: 台本（0.0秒、要素13個）
+12-28 04:54:17.200  2920  3105 I AgentTest: 手順8 思考: 終わり
+12-28 04:54:17.200  2920  3105 I AgentTest: 手順8 結果: done(台本どおりに動きました)
+12-28 04:54:17.200  2920  3105 I AgentTest: 終了: 台本どおりに動きました
+12-28 04:54:38.797  2920  3105 I AgentTest: Wi-Fi: 1 -> 1 Run(id=2, goal=Wi-Fiをオフにして, running=false, step=0, status=Wi-Fiは、このページで切り替えてください, steps=[設定の「Wi-Fi」を開く], outcome=HANDED)
+12-28 04:54:38.797  2920  3105 I AgentTest: Wi-Fi 状態: ゴール: Wi-Fiをオフにして
+12-28 04:54:38.797  2920  3105 I AgentTest: Wi-Fi 実行: open_settings(wifi)
+12-28 04:54:38.797  2920  3105 I AgentTest: Wi-Fi 結果: 設定の「Wi-Fi」を開きました
+12-28 04:54:38.797  2920  3105 I AgentTest: Wi-Fi 状態: スイッチを見つけられませんでした: Navigate up, Fix connectivity, T-Mobile / 5G, Settings, AndroidWifi,Connected,Wifi signal full.,Open network, Add network, Network preferences / Wi‑Fi doesn't turn back on automatical, Saved networks / 1 network, Non-carrier data usage / 87.41 MB used Nov 30 – Dec 28
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth: 1 -> 1 Run(id=4, goal=Bluetoothをオフにして, running=false, step=0, status=Bluetoothは、このページで切り替えてください, steps=[設定の「Bluetooth」を開く], outcome=HANDED)
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 状態: ゴール: Wi-Fiをオフにして
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 実行: open_settings(wifi)
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 結果: 設定の「Wi-Fi」を開きました
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 状態: スイッチを見つけられませんでした: Navigate up, Fix connectivity, T-Mobile / 5G, Settings, AndroidWifi,Connected,Wifi signal full.,Open network, Add network, Network preferences / Wi‑Fi doesn't turn back on automatical, Saved networks / 1 network, Non-carrier data usage / 87.41 MB used Nov 30 – Dec 28
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 状態: ゴール: Bluetoothをオフにして
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 実行: open_settings(bluetooth)
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 結果: 設定の「Bluetooth」を開きました
+12-28 04:54:46.628  2920  3105 I AgentTest: Bluetooth 状態: スイッチを見つけられませんでした: Navigate up, Pair new device, See all, Connection preferences / Bluetooth, Android Auto
+12-28 04:54:53.039  2920  3105 I AgentTest: 位置情報: 3 -> 0 Run(id=6, goal=位置情報をオフにして, running=false, step=0, status=位置情報をオフにしました, steps=[設定の「位置情報」を開く, 位置情報のスイッチをオフにする], outcome=DONE)
+12-28 04:54:53.040  2920  3105 I AgentTest: 位置情報 状態: ゴール: Wi-Fiをオフにして
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 実行: open_settings(wifi)
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 結果: 設定の「Wi-Fi」を開きました
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 状態: スイッチを見つけられませんでした: Navigate up, Fix connectivity, T-Mobile / 5G, Settings, AndroidWifi,Connected,Wifi signal full.,Open network, Add network, Network preferences / Wi‑Fi doesn't turn back on automatical, Saved networks / 1 network, Non-carrier data usage / 87.41 MB used Nov 30 – Dec 28
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 状態: ゴール: Bluetoothをオフにして
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 実行: open_settings(bluetooth)
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 結果: 設定の「Bluetooth」を開きました
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 状態: スイッチを見つけられませんでした: Navigate up, Pair new device, See all, Connection preferences / Bluetooth, Android Auto
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 状態: ゴール: 位置情報をオフにして
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 実行: open_settings(location)
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 結果: 設定の「位置情報」を開きました
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 実行: tap(916, 746)
+12-28 04:54:53.041  2920  3105 I AgentTest: 位置情報 結果: (916, 746) をタップしました
+12-28 04:55:48.892  2920  3105 I AgentTest: Gemini: Googleに、APIキーが正しくないか使えないと返されました。設定で入れ直してください。
+12-28 04:55:49.524  2920  3105 I AgentTest: Claude: Anthropicに、APIキーが正しくないか使えないと返されました。設定で入れ直してください。
+12-28 04:55:50.314  2920  3105 I AgentTest: GPT: OpenAIに、APIキーが正しくないか使えないと返されました。設定で入れ直してください。
+12-28 04:56:11.039  2920  3276 I AgentTest: tokens=68 ui={"app":"com.example.localagent","note":"This is the agent's own screen. Use launch_app or home."}
+12-28 04:56:11.793  2920  3105 I AgentTest: PRESS_VOLUME_DOWN
+12-28 04:56:32.831  2920  3105 I AgentTest: アシスタント: Run(id=4, goal=下まで見て, running=false, step=2, status=エラーで止まりました, steps=[], outcome=FAILED)
+12-28 04:57:21.463  2920  3105 I AgentTest: 操作の記録: Run(id=10, goal=設定を開いて下まで見て, running=false, step=4, status=設定の画面を下まで確認しました, steps=[「Settings」を開く, 下へスクロール, 上へスクロール], outcome=DONE)

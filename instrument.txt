@@ -1,0 +1,8 @@
+
+com.example.localagent.AgentOnDeviceTest:..........
+
+Time: 305.201
+
+OK (10 tests)
+
+
