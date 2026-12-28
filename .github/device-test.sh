@@ -7,7 +7,7 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb logcat -c
 # テストの合図で、エミュレーターの音量ボタンを外から押す
 (
-  adb logcat -s AgentTest:I | grep -m1 --line-buffered PRESS_VOLUME_DOWN
+  grep -m1 PRESS_VOLUME_DOWN <(adb logcat -s AgentTest:I)
   adb emu event send EV_KEY:KEY_VOLUMEDOWN:1 EV_SYN:0:0
   sleep 0.1
   adb emu event send EV_KEY:KEY_VOLUMEDOWN:0 EV_SYN:0:0
