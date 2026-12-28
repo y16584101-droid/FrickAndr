@@ -12,6 +12,13 @@ jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # 試験と録画は互いに関係しないので、別々の仮想端末で同時に進める
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: tests, branch: test-results }
+          - { part: video, branch: test-video }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,15 +45,15 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: bash .github/device-test.sh
-      # 結果の画面画像とログを test-results ブランチに置く
+          script: bash .github/device-test.sh ${{ matrix.part }}
+      # 結果の画面画像とログを test-results、録画を test-video ブランチに置く
       - name: Publish results
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p results && cd results
-          git init -q -b test-results
+          git init -q -b ${{ matrix.branch }}
           git add .
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Results for ${GITHUB_SHA}" --allow-empty
-          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" test-results
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ${{ matrix.branch }}

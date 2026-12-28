@@ -2,7 +2,11 @@
 # 仮想端末にAPKを入れてテストし、画面画像とログを results/ に集める
 set -u
 mkdir -p results
+PART=${1:-tests}
+P=com.example.localagent
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+
+if [ "$PART" = tests ]; then
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 # 本物のボタンと同じ入り口へ書き込むには root が要る
 adb root; adb wait-for-device
@@ -18,9 +22,12 @@ adb logcat -c
 adb shell am instrument -w com.example.localagent.test/androidx.test.runner.AndroidJUnitRunner | tee results/instrument.txt
 adb logcat -d -s AgentTest:V LocalAgent:V AndroidRuntime:E > results/logcat.txt
 adb pull /sdcard/Android/data/com.example.localagent/files/. results/ || true
+cat results/logcat.txt results/volume.txt
+grep -q "^OK (" results/instrument.txt
+exit
+fi
 
 # 呼び出しパネルの開閉を、OSのアニメーションを有効にして録画する
-P=com.example.localagent
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 1; done
 adb shell input keyevent KEYCODE_HOME
 # テストの終了でサービスが切れているので、いったんオフにしてからつなぎ直す
@@ -70,5 +77,4 @@ adb pull /sdcard/app.mp4 results/ || true
 adb shell am start -n com.example.localagent/.MainActivity
 sleep 8
 adb exec-out screencap -p > results/9_main.png
-cat results/logcat.txt results/volume.txt
-grep -q "^OK (" results/instrument.txt
+test -s results/app.mp4 && test -s results/slow.mp4

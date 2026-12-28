@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -85,6 +86,10 @@ kotlin {
         // litertlm が新しい Kotlin でビルドされていても読み込めるようにする
         freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
 }
 
 dependencies {
