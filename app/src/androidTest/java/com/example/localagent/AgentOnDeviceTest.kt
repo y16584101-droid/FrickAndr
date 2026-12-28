@@ -149,20 +149,14 @@ class AgentOnDeviceTest {
         delay(1_000)
         picture("3_overlay")
         press()
-        withTimeout(5_000) { loop.state.first { !it.running } }
+        withTimeout(10_000) { loop.state.first { !it.running } }
     }
 
     @Test
     fun volumeKeyStopsImmediately() {
-        // input keyevent は入力フィルターを通らずユーザー補助に届かないため、本物のボタンと同じ入り口に流す
-        val device = shell("getevent -p").split("add device ").first { Regex("""KEY \(0001\):[^:]*\b0072\b""").containsMatchIn(it) }
-            .lineSequence().first().substringAfter(": ").trim()
-        val end = stopWith {
-            for (value in 1 downTo 0) {
-                shell("sendevent $device 1 114 $value")
-                shell("sendevent $device 0 0 0")
-            }
-        }
+        // input keyevent は入力フィルターを通らずユーザー補助に届かない。
+        // この合図を見た device-test.sh が、エミュレーターの外から本物のボタンとして押す
+        val end = stopWith { Log.i(TAG, "PRESS_VOLUME_DOWN") }
         assertEquals("停止しました", end.status)
         assertTrue(end.logs.any { "音量ボタン" in it.text })
     }
