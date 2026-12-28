@@ -143,7 +143,7 @@ class AgentLoopManager(
 
             // ① 画面の取得
             report(device, step, "画面を読み取っています")
-            val screen = captureSettled(device)
+            val screen = captureSettled(device, previous?.signature())
                 ?: return "画面を読み取れないため止まりました（画面ロック中の可能性があります）"
 
             // 直前の操作で画面が変わったかを履歴に書き足す
@@ -281,12 +281,13 @@ class AgentLoopManager(
     }
 
     /** 切り替わりの途中の画面で判断しないよう、続けて2回同じになるまで読み直す（上限あり）。 */
-    private suspend fun captureSettled(device: AgentDevice): ScreenSnapshot? {
+    private suspend fun captureSettled(device: AgentDevice, before: Int?): ScreenSnapshot? {
         var screen = captureWithRetry(device) ?: return null
         repeat(SETTLE_ATTEMPTS) {
             delay(SETTLE_INTERVAL_MS)
             val next = captureWithRetry(device) ?: return null
-            if (next.signature() == screen.signature()) return next
+            // 操作前と同じ画面なら、まだ切り替わる前かもしれないので上限まで待つ
+            if (next.signature() == screen.signature() && next.signature() != before) return next
             screen = next
         }
         return screen

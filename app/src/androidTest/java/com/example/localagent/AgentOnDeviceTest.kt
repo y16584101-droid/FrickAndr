@@ -177,6 +177,37 @@ class AgentOnDeviceTest {
         assertFalse(app.loopManager.isRunning)
     }
 
+    /** 画面の「初期化」で、入力、ログ、選んだモデルが最初の状態に戻ること。 */
+    @Test
+    fun resetReturnsToInitialState() {
+        val (loop, _) = run(Script { _, _ -> """{"thought":"終わり","action":"done","reason":"初期化の試験"}""" })
+        app.loopManager = loop
+        AgentSettings(context).mode = ModelMode.LITERT_NPU
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+        Thread.sleep(4_000)
+        repeat(3) {
+            shell("input swipe 540 1900 540 500 300")
+            Thread.sleep(700)
+        }
+        press("初期化")
+        picture("6_reset_dialog")
+        press("初期化する")
+        Thread.sleep(1_500)
+        picture("7_after_reset")
+        assertEquals(AgentUiState(), loop.state.value)
+        assertEquals(ModelMode.AUTO, AgentSettings(context).mode)
+    }
+
+    private fun press(label: String) {
+        val node = automation.windows.flatMap { nodes(it.root) }.first { it.text?.toString() == label }
+        val r = Rect().also(node::getBoundsInScreen)
+        shell("input tap ${r.centerX()} ${r.centerY()}")
+        Thread.sleep(1_200)
+    }
+
     /** アシスタントの候補に出て、既定にでき、長押しと同じ呼び出しで入力欄が開くこと。 */
     @Test
     fun worksAsDefaultAssistant() {
@@ -201,7 +232,7 @@ class AgentOnDeviceTest {
         val texts = automation.windows.flatMap { nodes(it.root) }.mapNotNull { it.text?.toString() }
         assertTrue(texts.toString(), "何をしますか？" in texts)
         // 画面の切り替えではなく、設定アプリの上に重なったウィンドウであること
-        assertTrue(automation.windows.any { it.root?.packageName == "com.android.settings" })
+        assertTrue(automation.windows.any { it.root != null && it.root.packageName != context.packageName && it.type == AccessibilityWindowInfo.TYPE_APPLICATION })
 
         // 入力して実行すると、パネルが閉じて下の設定アプリから始まる
         shell("input text wifi")

@@ -30,7 +30,8 @@ LocalAgent/
         │   │   ├── AgentLoopManager.kt            自律ループ
         │   │   ├── AgentProtocol.kt               画面JSON、指示の解析と検証、指示文
         │   │   ├── AgentSettings.kt               選んだモデルの保存
-        │   │   ├── AssistActivity.kt              デジタルアシスタントとして呼ばれたときの入力欄
+        │   │   ├── AssistActivity.kt              デジタルアシスタントとしての入り口（画面は持たない）
+        │   │   ├── AssistPanel.kt                 今の画面の上に出る入力欄。開閉はOS標準のアニメーション
         │   │   ├── AgentScreen.kt                 アプリ画面（Compose）
         │   │   └── MainActivity.kt
         │   └── res/（文字、色、アイコン、xml/accessibility_service_config.xml）
@@ -49,6 +50,12 @@ LocalAgent/
 
 設定 > アプリ > 標準アプリを選択 > デジタルアシスタントアプリ で「Local Agent」を選ぶと、
 呼び出したときに今の画面の上へ入力欄が出ます。実行すると、その画面から操作を始めます。
+ユーザー補助がオフのときは、代わりにアプリ本体が開きます。
+
+### 初期化
+
+アプリ画面のいちばん下の「初期化」で、入力、モデルの選択、ログ、読み込んだAIを最初の状態に戻せます。
+モデルのファイルと、端末の許可は残ります。
 
 ## モデル
 

@@ -22,12 +22,13 @@ adb pull /sdcard/Android/data/com.example.localagent/files/. results/ || true
 # 呼び出しパネルの開閉を、OSのアニメーションを有効にして録画する
 P=com.example.localagent
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 1; done
-adb shell am force-stop $P
+adb shell input keyevent KEYCODE_HOME
 adb shell settings put secure enabled_accessibility_services $P/$P.AgentAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 adb shell cmd role add-role-holder android.app.role.ASSISTANT $P
-adb shell am start -a android.settings.SETTINGS
-sleep 5
+adb shell am start -S -a android.settings.SETTINGS
+sleep 6
+adb shell settings get secure enabled_accessibility_services
 adb shell screenrecord --time-limit 14 --bit-rate 12000000 /sdcard/panel.mp4 &
 sleep 2
 adb shell input keyevent KEYCODE_ASSIST; sleep 3
