@@ -23,12 +23,15 @@ adb pull /sdcard/Android/data/com.example.localagent/files/. results/ || true
 P=com.example.localagent
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 1; done
 adb shell input keyevent KEYCODE_HOME
+# テストの終了でサービスが切れているので、いったんオフにしてからつなぎ直す
+adb shell settings delete secure enabled_accessibility_services
+sleep 2
 adb shell settings put secure enabled_accessibility_services $P/$P.AgentAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 adb shell cmd role add-role-holder android.app.role.ASSISTANT $P
 adb shell am start -S -a android.settings.SETTINGS
 sleep 6
-adb shell settings get secure enabled_accessibility_services
+adb shell dumpsys accessibility | grep -i 'bound services\|enabled services' > results/services.txt
 adb shell screenrecord --time-limit 14 --bit-rate 12000000 /sdcard/panel.mp4 &
 sleep 2
 adb shell input keyevent KEYCODE_ASSIST; sleep 3
