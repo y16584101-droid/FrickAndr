@@ -279,7 +279,7 @@ class AgentLoopManager(
         repeat(SETTLE_ATTEMPTS) {
             delay(SETTLE_INTERVAL_MS)
             val next = captureWithRetry(device) ?: return null
-            if (next.app == screen.app && next.signature() == screen.signature()) return next
+            if (next.signature() == screen.signature()) return next
             screen = next
         }
         return screen
