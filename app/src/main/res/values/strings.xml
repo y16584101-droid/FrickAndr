@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Local Agent</string>
+    <string name="accessibility_service_label">Local Agent 自律操作</string>
+    <string name="accessibility_service_summary">端末内のAIが画面を読み取り、代わりに操作します</string>
+    <string name="accessibility_service_description">入力したゴールを達成するため、表示中の画面にあるボタンや文字を読み取り、タップ・文字入力・スクロール・戻る・ホームの操作を代わりに行います。動くのは「実行」を押してから終わるまでの間だけです。画面の内容は端末内のAIだけが使い、外部には送信しません。実行中は、画面の停止ボタンか音量ボタンでいつでも止められます。</string>
+</resources>
