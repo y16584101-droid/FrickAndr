@@ -19,7 +19,7 @@ internal class FakeLlm(private val replies: suspend (step: Int) -> String) : Llm
 
     override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "テスト用"
     override fun beginRun() = Unit
-    override suspend fun worksInBackground() = true
+    override suspend fun worksInBackground(mode: ModelMode) = true
     override suspend fun release() {
         released++
     }

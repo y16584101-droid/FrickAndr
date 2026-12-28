@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -58,12 +61,37 @@ class MainActivity : ComponentActivity() {
                 var ask by rememberSaveable { mutableStateOf(Ask.AUTO) }
                 var mode by rememberSaveable { mutableStateOf(settings.mode) }
                 var modelPath by rememberSaveable { mutableStateOf(settings.modelPath) }
+                fun currentSetup(result: String? = null) = settings.provider.let {
+                    OnlineSetup(it, settings.onlineModel(it), app.keys.has(it), app.keys.isRejected(it), result = result)
+                }
+                var online by remember { mutableStateOf(currentSetup()) }
+                // 会話の中でキーが断られたときも、設定と案内に出す
+                LaunchedEffect(state.busy) { if (!online.checking) online = currentSetup(online.result) }
+                var checking by remember { mutableStateOf<Job?>(null) }
+                fun refreshOnline() {
+                    checking?.cancel()
+                    online = currentSetup()
+                }
+                fun checkOnline() {
+                    checking?.cancel()
+                    online = currentSetup().copy(checking = true)
+                    checking = lifecycleScope.launch {
+                        val result = try {
+                            withContext(Dispatchers.Default) { app.online.check() }
+                        } catch (e: LlmUnavailableException) {
+                            e.message
+                        }
+                        online = currentSetup(result)
+                    }
+                }
                 val allowed = if (service != null) access + Access.CONTROL else access - Access.CONTROL
 
                 TwoLayers(
                     front = { close ->
                         SettingsScreen(
                             mode = mode,
+                            localMode = settings.localMode,
+                            online = online,
                             models = models,
                             selectedModel = modelPath,
                             access = allowed,
@@ -73,11 +101,33 @@ class MainActivity : ComponentActivity() {
                                 onModeChange = {
                                     mode = it
                                     settings.mode = it
+                                    if (it != ModelMode.ONLINE) settings.localMode = it
                                 },
                                 onModelSelect = {
                                     modelPath = it
                                     settings.modelPath = it
                                 },
+                                online = OnlineActions(
+                                    onProvider = {
+                                        settings.provider = it
+                                        refreshOnline()
+                                    },
+                                    onModel = {
+                                        settings.setOnlineModel(settings.provider, it)
+                                        refreshOnline()
+                                    },
+                                    onOpenKeyPage = { open(Intent(Intent.ACTION_VIEW, settings.provider.keyPage.toUri())) },
+                                    onSaveKey = { typed ->
+                                        val saved = KeyVault.tidy(typed)?.let { app.keys.save(settings.provider, it) } ?: false
+                                        if (saved) checkOnline()
+                                        saved
+                                    },
+                                    onDeleteKey = {
+                                        app.keys.delete(settings.provider)
+                                        refreshOnline()
+                                    },
+                                    onCheck = ::checkOnline,
+                                ),
                                 onOpenAccess = ::openAccess,
                                 onOpenAppInfo = {
                                     open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
@@ -85,6 +135,8 @@ class MainActivity : ComponentActivity() {
                                 onClearLogs = loop::clearLogs,
                                 onReset = {
                                     settings.clear()
+                                    app.keys.clear()
+                                    refreshOnline()
                                     draft = ""
                                     ask = Ask.AUTO
                                     mode = settings.mode
@@ -105,12 +157,14 @@ class MainActivity : ComponentActivity() {
                             onDraftChange = { draft = it },
                             ask = ask,
                             onAskChange = { ask = it },
+                            onlineModel = online.model.label.takeIf { mode == ModelMode.ONLINE },
                             granted = { need ->
                                 when (need) {
                                     Need.ACCESSIBILITY -> Access.CONTROL in allowed
                                     Need.WRITE_SETTINGS -> Access.WRITE in allowed
                                     Need.POLICY -> Access.POLICY in allowed
                                     Need.MODEL -> models.isNotEmpty()
+                                    Need.ONLINE_KEY -> online.hasKey && !online.rejected
                                     Need.MODEL_FAILED -> false
                                 }
                             },
@@ -124,7 +178,7 @@ class MainActivity : ComponentActivity() {
                                         Need.ACCESSIBILITY -> openAccess(Access.CONTROL)
                                         Need.WRITE_SETTINGS -> openAccess(Access.WRITE)
                                         Need.POLICY -> openAccess(Access.POLICY)
-                                        Need.MODEL, Need.MODEL_FAILED -> openSettings()
+                                        Need.MODEL, Need.MODEL_FAILED, Need.ONLINE_KEY -> openSettings()
                                     }
                                 },
                                 onRetry = chat::retry,

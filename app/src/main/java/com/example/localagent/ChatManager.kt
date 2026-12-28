@@ -159,13 +159,16 @@ class ChatManager(
     // region 会話
 
     private suspend fun talk(request: String, ask: Ask, mayOperate: Boolean, bringToFront: (suspend () -> Unit)?) {
-        val turns = turns()
+        // やり直しのときは、あとの会話ではなく、この頼みに答える
+        val asked = ChatTurn(true, request)
+        val turns = turns().let { if (it.lastOrNull() == asked) it else it + asked }
         val id = newId()
-        add(ChatItem.Answer(id, "", writing = true, status = "考えています"))
-        if (bringToFront != null && !llm.worksInBackground()) bringToFront()
-
+        add(ChatItem.Answer(id, "", writing = true, status = if (choice().mode == ModelMode.ONLINE) "オンラインで考えています" else "考えています"))
         val chosen = choice()
-        val system = PromptBuilder.chatSystem(mayOperate)
+        val online = chosen.mode == ModelMode.ONLINE
+        if (bringToFront != null && !llm.worksInBackground(chosen.mode)) bringToFront()
+
+        val system = PromptBuilder.chatSystem(mayOperate, online)
         var wantsOperation = false
         try {
             llm.beginRun()
@@ -193,6 +196,8 @@ class ChatManager(
                             }
                         }
                     },
+                    turns = turns,
+                    facts = phone.facts(),
                 ),
             ) { status -> editAnswer(id) { if (it.text.isEmpty()) it.copy(status = status) else it } }
 
@@ -208,8 +213,16 @@ class ChatManager(
         } catch (e: LlmUnavailableException) {
             remove(id)
             loop.note(LogKind.ERROR, "モデルを使えません: ${e.message}")
-            val need = if (chosen.available) Need.MODEL_FAILED else Need.MODEL
-            val detail = if (chosen.available) "${need.reason}\n理由: ${e.message}" else need.reason
+            val need = when {
+                e is OnlineKeyException -> Need.ONLINE_KEY
+                online || chosen.available -> Need.MODEL_FAILED
+                else -> Need.MODEL
+            }
+            val detail = when {
+                online -> e.message.orEmpty()
+                need == Need.MODEL_FAILED -> "${need.reason}\n理由: ${e.message}"
+                else -> need.reason
+            }
             add(ChatItem.Missing(newId(), need, detail, request, ask))
         }
     }

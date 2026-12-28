@@ -21,10 +21,8 @@
     <!-- 時計アプリにアラームとタイマーを頼む -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
-    <!-- INTERNET 権限は宣言しない。依存ライブラリが足した場合も取り除き、画面の内容が外へ出ないようにする -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
+    <!-- 設定で「オンライン」を選んだときに、選んだ会社のAIへ頼むため。「端末の中」の間はこのアプリからは使わない -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- launch_app で開けるアプリ（ランチャーに出るもの）だけを見えるようにする -->
     <queries>
@@ -41,7 +39,8 @@
         android:label="@string/app_name"
         android:largeHeap="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.LocalAgent">
+        android:theme="@style/Theme.LocalAgent"
+        android:usesCleartextTraffic="false">
 
         <!-- LiteRT-LM が使うベンダー側ライブラリ。libcdsprpc.so は Hexagon NPU との通信に必要 -->
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />

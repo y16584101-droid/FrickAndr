@@ -552,11 +552,15 @@ object PromptBuilder {
             "Use 2 to 5 very short Japanese steps, starting with the app to open."
 
     /** 会話の返事。操作の頼みだったときは、返事の代わりに合図の1語だけを返させる。 */
-    fun chatSystem(allowOperate: Boolean): String =
-        "You are a friendly, capable general assistant that runs entirely inside the user's Android phone. " +
+    fun chatSystem(allowOperate: Boolean, online: Boolean = false): String =
+        (if (online) {
+            "You are a friendly, capable general assistant in an app on the user's Android phone. "
+        } else {
+            "You are a friendly, capable general assistant that runs entirely inside the user's Android phone. "
+        }) +
             "You help with questions, writing, translation, ideas, study, planning and advice. " +
             "Answer in the language of the last USER message. Lead with the answer and keep it short unless asked " +
-            "for more. You have no internet access: say so when the answer needs live information, and never invent " +
+            "for more. You cannot browse the internet: say so when the answer needs live information, and never invent " +
             "facts, links or sources. FACTS holds the phone's own data; use it only when it helps." +
             if (allowOperate) {
                 " If the last USER message asks you to do something on the phone itself (open or install an app, " +

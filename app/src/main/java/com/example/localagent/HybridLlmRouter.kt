@@ -40,11 +40,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 画面で選ぶ使用モデル。どれを選んでも、使えないときはもう一方へ切り替える。 */
+/** 画面で選ぶ使用モデル。端末の中の3つは、使えないときに互いに切り替わる。オンラインとの間では、どちらの向きにも切り替えない。 */
 enum class ModelMode(val label: String) {
     AUTO("自動"),
     AICORE("AICore"),
     LITERT_NPU("LiteRT-LM NPU"),
+    ONLINE("オンライン"),
 }
 
 /** 推論の種類。経路はこれとモードで決まる。 */
@@ -72,11 +73,15 @@ class LlmRequest(
     val buildPrompt: (budget: Int) -> String,
     /** 会話のとき、ここまでに書けた全文を受け取る。false を返すと、そこで生成を打ち切る。 */
     val onPartial: ((text: String) -> Boolean)? = null,
+    /** 会話のやりとり。オンラインAIには、つないだ本文の代わりにこれを順番のまま渡す。 */
+    val turns: List<ChatTurn> = emptyList(),
+    /** [turns] と一緒に渡す、時刻などの端末の情報。 */
+    val facts: String = "",
 )
 
 data class LlmReply(val text: String, val engine: String, val elapsedMs: Long)
 
-class LlmUnavailableException(message: String) : Exception(message)
+open class LlmUnavailableException(message: String) : Exception(message)
 
 /** 自律ループから見たLLM。テストでは差し替える。 */
 interface LlmGateway {
@@ -88,8 +93,8 @@ interface LlmGateway {
 
     suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply
 
-    /** ほかのアプリが前に出ていても使えるモデル（LiteRT-LM）が端末にあるか。 */
-    suspend fun worksInBackground(): Boolean
+    /** ほかのアプリが前に出ていても使えるモデル（LiteRT-LMかオンライン）があるか。 */
+    suspend fun worksInBackground(mode: ModelMode): Boolean
 
     /** 読み込んだモデルと、変換の途中結果を捨てる。次の実行で読み込み直す。 */
     suspend fun release()
@@ -97,18 +102,21 @@ interface LlmGateway {
 
 /**
  * AICore（Gemini Nano）と LiteRT-LM（Hexagon NPU）を使い分ける2段階ルーター。
+ * 本人が「オンライン」を選んだときだけ、代わりに [OnlineEngine] を使う。
  *
  * | モード        | PLAN / LIGHT       | HEAVY / CHAT       |
  * |---------------|--------------------|--------------------|
  * | AUTO          | AICore → LiteRT-LM | LiteRT-LM → AICore |
  * | AICORE        | AICore → LiteRT-LM | AICore → LiteRT-LM |
  * | LITERT_NPU    | LiteRT-LM → AICore | LiteRT-LM → AICore |
+ * | ONLINE        | オンラインだけ     | オンラインだけ     |
  *
  * ML Kit GenAI は、呼び出したアプリが最前面にいるときだけ動く。ほかのアプリを操作している間は
  * BACKGROUND_USE_BLOCKED が返るので、その実行では以後 AICore を試さず LiteRT-LM だけで進める。
  */
 class HybridLlmRouter(
     context: Context,
+    private val online: OnlineEngine = OnlineEngine(choice = { null }),
     private val isAppInForeground: () -> Boolean,
 ) : LlmGateway {
 
@@ -125,6 +133,7 @@ class HybridLlmRouter(
     }
 
     override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit): String {
+        if (mode == ModelMode.ONLINE) return online.ensureReady()
         val ready = mutableListOf<String>()
         val problems = mutableListOf<String>()
 
@@ -154,6 +163,7 @@ class HybridLlmRouter(
     }
 
     override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
+        if (request.mode == ModelMode.ONLINE) return online.generate(request, log)
         val problems = mutableListOf<String>()
         for (route in routesFor(request)) {
             try {
@@ -171,7 +181,7 @@ class HybridLlmRouter(
         )
     }
 
-    override suspend fun worksInBackground(): Boolean = liteRt.hasModel()
+    override suspend fun worksInBackground(mode: ModelMode): Boolean = mode == ModelMode.ONLINE || liteRt.hasModel()
 
     override suspend fun release() {
         aicoreBlockedInBackground = false
@@ -182,7 +192,7 @@ class HybridLlmRouter(
         val ordered = when (request.mode) {
             ModelMode.AICORE -> listOf(Route.AICORE, Route.LITERT)
             ModelMode.LITERT_NPU -> listOf(Route.LITERT, Route.AICORE)
-            ModelMode.AUTO -> when (request.kind) {
+            ModelMode.AUTO, ModelMode.ONLINE -> when (request.kind) {
                 TaskKind.PLAN, TaskKind.LIGHT -> listOf(Route.AICORE, Route.LITERT)
                 TaskKind.HEAVY, TaskKind.CHAT -> listOf(Route.LITERT, Route.AICORE)
             }

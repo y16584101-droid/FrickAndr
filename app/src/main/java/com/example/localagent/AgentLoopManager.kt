@@ -101,7 +101,7 @@ class AgentLoopManager(
                 throw e
             } catch (e: LlmUnavailableException) {
                 log(0, LogKind.ERROR, "モデルを使えません: ${e.message}")
-                Ending(Outcome.FAILED, "モデルを使えないため止まりました")
+                Ending(Outcome.FAILED, if (mode == ModelMode.ONLINE) "止まりました: ${e.message}" else "モデルを使えないため止まりました")
             } catch (e: Exception) {
                 log(0, LogKind.ERROR, "予期しないエラー: ${e.message ?: e.javaClass.simpleName}")
                 Ending(Outcome.FAILED, "エラーで止まりました")
@@ -159,6 +159,7 @@ class AgentLoopManager(
                 is ShortcutEnd.Continue -> opened = end.history
             }
         }
+        val online = mode == ModelMode.ONLINE
         report(device, 0, "モデルを準備しています")
         val engines = try {
             llm.prepare(mode, modelPath) { log(0, LogKind.INFO, it) }
@@ -170,7 +171,7 @@ class AgentLoopManager(
         log(0, LogKind.INFO, "使用できるモデル: $engines")
 
         val allApps = device.launchableApps()
-        val apps = Relevance.selectApps(goal, allApps, MAX_APPS_IN_PROMPT)
+        val apps = Relevance.selectApps(goal, allApps, if (online) MAX_APPS_ONLINE else MAX_APPS_IN_PROMPT)
         val plan = makePlan(goal, mode, modelPath, apps, device)
 
         val history = listOfNotNull(opened).toMutableList()
@@ -202,7 +203,7 @@ class AgentLoopManager(
             previous = null
 
             // ② LLMへ送信
-            report(device, step, "次の操作を考えています")
+            report(device, step, if (online) "オンラインAIが次の操作を考えています" else "次の操作を考えています")
             val simple = screen.elements.size <= LIGHT_ELEMENT_LIMIT && failuresInARow == 0 && ineffectiveRepeats == 0
             val note = correction
             val reply = llm.generate(
@@ -442,6 +443,7 @@ class AgentLoopManager(
         private const val MAX_INEFFECTIVE = 3
         private const val LIGHT_ELEMENT_LIMIT = 12
         private const val MAX_APPS_IN_PROMPT = 6
+        private const val MAX_APPS_ONLINE = 20
         private const val STEP_OUTPUT_TOKENS = 160
         private const val PLAN_OUTPUT_TOKENS = 160
         private const val MAX_LOGS = 400

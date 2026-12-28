@@ -91,7 +91,7 @@ class AgentOnDeviceTest {
         override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "台本"
         override fun beginRun() = Unit
         override suspend fun release() = Unit
-        override suspend fun worksInBackground() = true
+        override suspend fun worksInBackground(mode: ModelMode) = true
         override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
             val prompt = request.buildPrompt(900)
             if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "台本", 0)
@@ -196,7 +196,7 @@ class AgentOnDeviceTest {
         override suspend fun prepare(mode: ModelMode, modelPath: String?, log: (String) -> Unit) = "台本"
         override fun beginRun() = Unit
         override suspend fun release() = Unit
-        override suspend fun worksInBackground() = true
+        override suspend fun worksInBackground(mode: ModelMode) = true
         override suspend fun generate(request: LlmRequest, log: (String) -> Unit): LlmReply {
             if (request.kind == TaskKind.PLAN) return LlmReply("""{"plan":["設定を開く"]}""", "台本", 0)
             if (request.kind != TaskKind.CHAT) {
@@ -319,6 +319,76 @@ class AgentOnDeviceTest {
         picture("n_dark_settings")
         shell("cmd uimode night no")
         Thread.sleep(1_500)
+    }
+
+    /** キーが暗号化されて残り、初期化で消えること。 */
+    @Test
+    fun keyVaultKeepsAndForgetsKeys() {
+        val secret = "made-up-key-for-this-test-0123456789"
+        app.keys.clear()
+        assertTrue(app.keys.save(OnlineProvider.CLAUDE, secret))
+        assertEquals(secret, KeyVault(context).load(OnlineProvider.CLAUDE))
+        assertEquals(null, app.keys.load(OnlineProvider.GEMINI))
+        val stored = java.io.File(context.dataDir, "shared_prefs").listFiles().orEmpty().joinToString { it.readText() }
+        assertFalse(secret in stored)
+        app.keys.clear()
+        assertFalse(app.keys.has(OnlineProvider.CLAUDE))
+        assertEquals(null, app.keys.load(OnlineProvider.CLAUDE))
+    }
+
+    /** 設定画面からオンラインを選び、でたらめなキーで3社の本物の窓口まで届くこと。 */
+    @Test
+    fun onlineSettingsReachTheRealProviders() {
+        app.keys.clear()
+        AgentSettings(context).clear()
+        use(HybridLlmRouter(context, app.online) { app.isInForeground })
+        openApp()
+        press("設定")
+        shell("input swipe 540 1700 540 900 400")
+        Thread.sleep(1_200)
+        press("オンライン")
+        picture("o_online_no_key")
+        shell("input swipe 540 1900 540 700 400")
+        Thread.sleep(1_200)
+        press("APIキー")
+        shell("input text made-up-key-for-this-test-0123456789")
+        Thread.sleep(1_500)
+        picture("p_online_typing")
+        press("保存して試す")
+        Thread.sleep(8_000)
+        shell("input keyevent KEYCODE_BACK")
+        Thread.sleep(1_000)
+        picture("q_online_rejected")
+        assertTrue(app.keys.isRejected(OnlineProvider.GEMINI))
+
+        val problems = OnlineProvider.entries.associateWith { provider ->
+            val engine = OnlineEngine({ OnlineChoice(provider, provider.models.first(), "made-up-key-for-this-test-0123456789") })
+            runBlocking {
+                try {
+                    engine.check()
+                } catch (e: LlmUnavailableException) {
+                    Log.i(TAG, "${provider.label}: ${e.message}")
+                    e
+                }
+            }
+        }
+        problems.forEach { (provider, e) -> assertTrue("${provider.label}: $e", e is OnlineKeyException) }
+
+        openApp()
+        app.chat.send("こんにちは")
+        assertEquals(Need.ONLINE_KEY, (chatSettled().last() as ChatItem.Missing).need)
+        Thread.sleep(1_000)
+        picture("r_online_need_key")
+        use(Talker("オンラインAIの返事は、こう出ます。"))
+        openApp()
+        app.chat.send("オンラインで答えて")
+        Thread.sleep(900)
+        picture("s_online_thinking")
+        chatSettled()
+        Thread.sleep(800)
+        picture("t_online_chat")
+        app.keys.clear()
+        AgentSettings(context).clear()
     }
 
     /**

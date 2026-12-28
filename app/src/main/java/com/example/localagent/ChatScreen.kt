@@ -139,6 +139,8 @@ internal fun ChatScreen(
     onDraftChange: (String) -> Unit,
     ask: Ask,
     onAskChange: (Ask) -> Unit,
+    /** オンラインAIを使っているときの、そのモデルの名前。 */
+    onlineModel: String?,
     granted: (Need) -> Boolean,
     actions: ChatActions,
 ) {
@@ -161,7 +163,7 @@ internal fun ChatScreen(
                 Conversation(state, granted, actions)
             }
         }
-        TopBar(showNew = state.items.isNotEmpty(), actions)
+        TopBar(showNew = state.items.isNotEmpty(), onlineModel, actions)
         // 文字が入力欄の後ろへ入るときに、背景へ溶けるようにする
         val base = MaterialTheme.colorScheme.background
         Box(
@@ -179,7 +181,7 @@ internal fun ChatScreen(
 }
 
 @Composable
-private fun TopBar(showNew: Boolean, actions: ChatActions) {
+private fun TopBar(showNew: Boolean, onlineModel: String?, actions: ChatActions) {
     val base = MaterialTheme.colorScheme.background
     Row(
         Modifier
@@ -187,9 +189,32 @@ private fun TopBar(showNew: Boolean, actions: ChatActions) {
             .background(Brush.verticalGradient(0.4f to base, 1f to base.copy(alpha = 0f)))
             .statusBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundButton(Glyph.Tune, "設定", onClick = actions.onOpenSettings)
+        // 端末の外へ送る状態だと、会話の画面だけでも分かるようにする
+        Box(Modifier.weight(1f)) {
+            if (onlineModel != null) {
+                Pressable(onClick = actions.onOpenSettings) {
+                    Row(
+                        Modifier
+                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.secondary, CircleShape))
+                        Text(
+                            "オンライン  $onlineModel",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
         AnimatedVisibility(showNew, enter = fadeIn() + scaleIn(pop()), exit = fadeOut() + scaleOut()) {
             RoundButton(Glyph.New, "新しい会話", onClick = actions.onNewChat)
         }

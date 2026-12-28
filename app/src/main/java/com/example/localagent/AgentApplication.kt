@@ -16,6 +16,10 @@ class AgentApplication : Application() {
 
     lateinit var router: HybridLlmRouter
         private set
+    lateinit var keys: KeyVault
+        private set
+    lateinit var online: OnlineEngine
+        private set
     lateinit var phone: PhoneControl
         private set
     lateinit var chat: ChatManager
@@ -34,7 +38,16 @@ class AgentApplication : Application() {
         configureHexagonLibraryPath()
         registerActivityLifecycleCallbacks(ForegroundTracker())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        router = HybridLlmRouter(this) { isInForeground }
+        keys = KeyVault(this)
+        val settings = AgentSettings(this)
+        online = OnlineEngine(
+            choice = {
+                val provider = settings.provider
+                keys.load(provider)?.let { OnlineChoice(provider, settings.onlineModel(provider), it) }
+            },
+            onKeyRejected = keys::markRejected,
+        )
+        router = HybridLlmRouter(this, online) { isInForeground }
         phone = PhoneControl(this) { AgentAccessibilityService.connected.value }
         loopManager = AgentLoopManager(llm = router, scope = scope)
         chat = createChat(router, loopManager)
